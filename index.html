@@ -495,7 +495,7 @@ const K_AUTH = 'rapportino-accesso-v1', K_DRAFT = 'rapportino-bozza-v1', K_BOZZE
 const GIORNI_BOZZA_VECCHIA = 3;
 const SAVE = ['screen', 'mode', 'data', 'torref', 'torrNome', 'ditta', 'cliente', 'ci', 'firmatario', 'intervento', 'pag', 'importo', 'fattura',
   'localita', 'apps', 'minutes', 'altro', 'lavoro', 'pezzi', 'ricevuto', 'note', 'timbro', 'firma', 'photos',
-  'oTorref', 'oTorrNome', 'oCliente', 'oDitta', 'oPag', 'oImporto', 'oFattura', 'oTipo', 'oMarca', 'oMatricola', 'oData', 'checks', 'uid', 'carta', 'lavoroId', 'prima', 'sessioni', 'senzaPezzi', 'ciNonSo', 'verificheNo', 'ft', 'oft'];
+  'oTorref', 'oTorrNome', 'oCliente', 'oDitta', 'oPag', 'oImporto', 'oFattura', 'oTipo', 'oMarca', 'oMatricola', 'oData', 'checks', 'uid', 'carta', 'lavoroId', 'prima', 'sessioni', 'senzaPezzi', 'ciNonSo', 'verificheNo', 'ft', 'oft', 'extra'];
 
 const SVG = {
   back: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
@@ -570,7 +570,7 @@ function initState() {
     localita: null, locaQ: '', apps: Object.fromEntries(APPS.map(a => [a.k, blankApp()])),
     minutes: 0, altro: false, lavoro: '', pezzi: [], sheet: false, pezzoQ: '', ricevuto: '', note: '', timbro: 'foto', firma: '', photos: {},
     oTorref: '', oTorrNome: '', oCliente: null, oClienteQ: '', oDitta: '', oPag: '', oImporto: '', oFattura: '', oTipo: '', oMarca: '', oMatricola: '', oData: '', checks: {},
-    fromSummary: false, warned: {}, expanded: {}, savedAt: '', drafts: [], uid: uid(), esito: null, carta: false, lavoroId: '', prima: 0, sessioni: [], senzaPezzi: false, ciNonSo: false, verificheNo: false, ft: ftVuoto(), oft: ftVuoto()
+    fromSummary: false, warned: {}, expanded: {}, savedAt: '', drafts: [], uid: uid(), esito: null, carta: false, lavoroId: '', prima: 0, sessioni: [], senzaPezzi: false, ciNonSo: false, verificheNo: false, ft: ftVuoto(), oft: ftVuoto(), extra: []
   };
 }
 function set(p, rerender = true) { Object.assign(S, p); salvaBozza(); if (rerender) render(); }
@@ -691,7 +691,7 @@ function missingFor(sc, s = S) {
     if (!s.cliente) add('locale', 'locale');
     if (!s.torref || (s.torref === 'Altre' && !s.torrNome)) add('torref', 'torrefazione');
     if (s.torref === 'Segafredo') { if (!s.firmatario.trim()) add('firmatario', 'chi firma'); if (!s.intervento) add('intervento', 'tipo d\'intervento'); }
-    if (s.torref === 'Privato') { if (!s.pag) add('pag', 'pagamento'); if (s.pag === 'Contanti' && !String(s.importo || '').trim()) add('importo', 'importo incassato'); if (s.pag === 'Vuole fattura') { const fm = ftMancanti(s.ft, s.fattura); if (fm.length) add('fattura', fm[0]); } }
+    if (s.torref === 'Privato') { if (!s.pag) add('pag', 'pagamento'); if (s.pag === 'Contanti' && !String(s.importo || '').trim()) add('importo', 'importo incassato'); if (s.pag === 'Vuole fattura') { const fm = ftMancanti(s.ft, s.fattura); if (fm.length) add('fattura', fm[0]); } const exKo = (s.extra || []).some(x => (String(x.d || '').trim() || String(x.e || '').trim()) && (!String(x.d || '').trim() || !(numIt(x.e) > 0))); if (exKo) add('extra', 'extra: scrivi cosa e quanto'); }
     if (s.torref === 'Altre' && !s.ditta) add('ditta', 'ditta');
     if (!s.localita || (s.localita.altra && !String(s.localita.libera || '').trim())) add('localita', 'località');
   }
@@ -722,7 +722,7 @@ function missingFor(sc, s = S) {
   if (sc === 'macchina') {
     if (!s.oTorref || (s.oTorref === 'Altre' && !s.oTorrNome)) add('oTorref', 'torrefazione');
     if (s.oTorref && s.oTorref !== 'Segafredo' && !s.oDitta) add('oDitta', 'ditta');
-    if (s.oTorref === 'Privato') { if (!s.oPag) add('oPag', 'pagamento'); if (s.oPag === 'Contanti' && !String(s.oImporto || '').trim()) add('importo', 'importo incassato'); if (s.oPag === 'Vuole fattura') { const fm = ftMancanti(s.oft, s.oFattura); if (fm.length) add('oFattura', fm[0]); } }
+    if (s.oTorref === 'Privato') { if (!s.oPag) add('oPag', 'pagamento'); if (s.oPag === 'Contanti' && !String(s.oImporto || '').trim()) add('importo', 'importo incassato'); if (s.oPag === 'Vuole fattura') { const fm = ftMancanti(s.oft, s.oFattura); if (fm.length) add('oFattura', fm[0]); } const exKo = (s.extra || []).some(x => (String(x.d || '').trim() || String(x.e || '').trim()) && (!String(x.d || '').trim() || !(numIt(x.e) > 0))); if (exKo) add('extra', 'extra: scrivi cosa e quanto'); }
     if (!s.oTipo) add('oTipo', 'tipo di macchinario');
     if (!s.oMarca.trim()) add('oMarca', 'marca e modello');
     if (!s.oMatricola.trim()) add('oMatricola', 'matricola');
@@ -1133,7 +1133,21 @@ function vPagamento(bad, pre, pag, importo, fattura) {
   return `${blk(bad, pre ? 'oPag' : 'pag', `<div class="lbl">Pagamento</div>${opt(true, pre ? 'opag' : 'pag', 'Vuole fattura', 'Vuole fattura')}`)}
     ${blk(bad, 'importo', `<div class="lbl">Importo incassato <span>(se ha pagato)</span></div><div class="prefix eur"><span>€</span>
       <input class="inp" type="text" inputmode="decimal" value="${esc(importo)}" data-b="${pre ? 'oImporto' : 'importo'}" data-f="importo"></div>`)}
+    ${vExtra(bad)}
     ${pag === 'Vuole fattura' ? blk(bad, pre ? 'oFattura' : 'fattura', vDatiFattura(pre ? 'oft' : 'ft', fattura)) : ''}`;
+}
+// 16/12: voci extra per i privati (stacco, trasporto, riconsegna…): descrizione + importo, finiscono nel bollettino con il loro prezzo
+function extraValidi() { return (S.extra || []).filter(x => String(x.d || '').trim() || String(x.e || '').trim()); }
+function extraKo() { return extraValidi().some(x => !String(x.d || '').trim() || !(numIt(x.e) > 0)); }
+function numIt(v) { const t = String(v || '').trim().replace(/\./g, '').replace(',', '.'); const n = Number(t); return t && isFinite(n) ? Math.round(n * 100) / 100 : NaN; }
+function vExtra(bad) {
+  const ex = S.extra || [];
+  const righe = ex.map((x, i) => `<div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid #ddd">
+      <input class="inp" value="${esc(x.d || '')}" data-b="extra.${i}.d" placeholder="Cosa: es. stacco e riconsegna" autocomplete="off" style="margin-bottom:8px">
+      <div style="display:flex;gap:8px;align-items:center"><div class="prefix eur" style="flex:1"><span>€</span><input class="inp" type="text" inputmode="decimal" value="${esc(x.e || '')}" data-b="extra.${i}.e" data-f="importo" placeholder="Quanto"></div>
+      <button data-a="extra-del" data-v="${i}" aria-label="Togli questa voce" style="min-width:48px;min-height:48px;border:0;background:none;font-size:22px">✕</button></div></div>`).join('');
+  return blk(bad, 'extra', `<div class="lbl">Extra da far pagare <span>(stacco, trasporto, riconsegna… oltre a chiamata, manodopera e pezzi)</span></div>
+    ${righe}<button class="btn sec" data-a="extra-add" style="width:auto;padding:10px 16px">+ Aggiungi extra</button>`);
 }
 
 /* ---------- Dati cliente ---------- */
@@ -1416,7 +1430,7 @@ function sezioni() {
     const ch = verificheTipo(); const done = ch.filter((_, i) => S.checks[S.oTipo + '|' + i]).length;
     const rows = [R('Data', dShort), R('Torrefazione', torrName(S.oTorref, S.oTorrNome)), R('Cliente', S.oCliente && S.oCliente.nome, false)];
     if (S.oTorref !== 'Segafredo') rows.push(R('Ditta', S.oDitta));
-    if (S.oTorref === 'Privato') { rows.push(R('Pagamento', S.oPag), R('Importo', S.oImporto ? '€ ' + S.oImporto : '', S.oPag === 'Contanti')); if (S.oPag === 'Vuole fattura') rows.push(rFt(S.oft, S.oFattura)); }
+    if (S.oTorref === 'Privato') { rows.push(R('Pagamento', S.oPag), R('Importo', S.oImporto ? '€ ' + S.oImporto : '', S.oPag === 'Contanti')); if (extraValidi().length) rows.push(R('Extra', extraValidi().map(x => `${x.d} – € ${x.e}`).join('\n'), extraKo())); if (S.oPag === 'Vuole fattura') rows.push(rFt(S.oft, S.oFattura)); }
     rows.push(R('Tipo', S.oTipo), R('Marca e modello', S.oMarca.trim()), R('Matricola', S.oMatricola.trim().toUpperCase()), R('Data targhetta', fmtMonth(S.oData), false), R('Foto targhetta', phs('targhetta') ? 'Foto ' + phs('targhetta') : '', false));
     sec('Macchina', 'macchina', rows);
     lav.push(R('Note per l\'ufficio', S.note.trim(), false));
@@ -1434,7 +1448,7 @@ function sezioni() {
     cli.push(cc ? R('Codice cliente', cc) : { k: 'Codice cliente', v: S.ci ? 'CI' + S.ci + ' (incompleto: non verrà salvato)' : 'Lo completa l\'ufficio', cls: 'dim', miss: false });
     cli.push(R('Chi firma', S.firmatario.trim()), R('Intervento', S.intervento));
   }
-  if (S.torref === 'Privato') { cli.push(R('Pagamento', S.pag), R('Importo', S.importo ? '€ ' + S.importo : '', S.pag === 'Contanti')); if (S.pag === 'Vuole fattura') cli.push(rFt(S.ft, S.fattura)); }
+  if (S.torref === 'Privato') { cli.push(R('Pagamento', S.pag), R('Importo', S.importo ? '€ ' + S.importo : '', S.pag === 'Contanti')); if (extraValidi().length) cli.push(R('Extra', extraValidi().map(x => `${x.d} – € ${x.e}`).join('\n'), extraKo())); if (S.pag === 'Vuole fattura') cli.push(rFt(S.ft, S.fattura)); }
   if (S.torref === 'Altre') cli.push(R('Ditta', S.ditta));
   cli.push(R('Località', S.localita && (!S.localita.altra || S.localita.libera) ? locLabel(S.localita) : ''));
   sec('Cliente', 'cliente', cli);
@@ -1717,6 +1731,8 @@ const A = {
     setTimeout(() => { const i = document.getElementById('in-ci'); if (i) i.focus({ preventScroll: true }); }, 350);
   },
   'ft-uff': k => { S[k].uff = !S[k].uff; S[k].gia = false; aggiornaFattura(); set({}); },
+  'extra-add': () => { S.extra = (S.extra || []).concat([{ d: '', e: '' }]); salvaBozza(); render(); },
+  'extra-del': i => { S.extra = (S.extra || []).filter((_, j) => j !== Number(i)); salvaBozza(); render(); },
   'ft-gia': k => {
     if (!S[k].gia) { UI.popup = 'gia'; UI.popK = k; render(); return; }   // prima di attivarlo chiede conferma
     S[k].gia = false; aggiornaFattura(); set({});
@@ -2027,6 +2043,9 @@ async function invia() {
       uid: S.uid, tecnico: AUTH.tecnico, mode: S.mode, data: S.data, minuti: S.minutes, lavoro: S.lavoro, note: noteConFotoMancanti(), carta: !!S.carta, lavoroId: S.lavoroId || '',
       pezzi: S.pezzi.map(p => ({ n: p.n, q: p.q }))
     };
+    // extra dei privati: righe «Extra – …» in fondo ai pezzi, con il prezzo già deciso (lo scrive il registro)
+    const privato = isOff ? S.oTorref === 'Privato' : S.torref === 'Privato';
+    if (privato) extraValidi().forEach(x => r.pezzi.push({ n: 'Extra – ' + String(x.d).trim(), q: 1, extra: numIt(x.e) }));
     if (isOff) Object.assign(r, {
       torrefazione: torrName(S.oTorref, S.oTorrNome), ditta: S.oDitta, cliente: cliRec(S.oCliente),
       pag: S.oPag, importo: S.oImporto, fattura: S.oFattura, tipo: S.oTipo, marca: S.oMarca, matricola: S.oMatricola, dataMacc: S.oData,
