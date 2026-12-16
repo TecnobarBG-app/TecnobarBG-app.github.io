@@ -726,7 +726,13 @@ function vistaRap() {
     <h3 style="font-size:24px;margin-top:10px">${esc(r.cliente || r.macchina)}</h3>${stato}</div>`;
   const c = r.campi;
   if (C.modifica) {
+    const dIso = String(r.data).split('/').reverse().join('-'), annoR = dIso.slice(0, 4);
     h += `<div class="card" style="border-left-color:var(--accent)"><h2>Correggi</h2>
+      ${['Inviata', 'Da correggere', 'Confermata', 'Fatturata', 'Documenti inviati', 'Caricata sul portale'].indexOf(r.stato) >= 0
+        ? `<div class="lbl"><b>Data dell'intervento</b>: ${esc(r.data)}</div><div class="sub" style="margin:-4px 0 10px">Non si può più cambiare: la proforma è già stata mandata.</div>`
+        : `<label class="lbl" for="mData"><b>Data dell'intervento</b></label>
+      <input type="date" class="campo" id="mData" value="${esc(dIso)}" min="${annoR}-01-01" max="${annoR}-12-31" style="max-width:220px">
+      <div class="sub" style="margin:-4px 0 10px">Solo finché la proforma non è stata mandata, e dentro il ${annoR} (il numero ${esc(r.num)} non cambia).${r.torr === D.segafredo ? ' Segafredo: dal 26 va nel mese dopo.' : ''} Se cambia mese, il rapportino passa alla proforma di quel mese.</div>`}
       <label class="lbl" for="mLavoro"><b>Lavoro svolto</b></label><textarea id="mLavoro">${esc(c.lavoro)}</textarea>
       <label class="lbl" for="mTempo"><b>${r.officina ? 'Ore di lavoro' : 'Tempo di lavoro'}</b></label>
       <select class="campo" id="mTempo">${(r.tempi.indexOf(c.tempo) < 0 && c.tempo ? [c.tempo] : []).concat(r.tempi).map(t => `<option ${t === c.tempo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -816,6 +822,7 @@ document.addEventListener('click', async ev => {
   if (a === 'salvaMod') {
     if ((C.rap.stato === 'Inviata' || C.rap.stato === 'Da correggere') && !confirm('La proforma è già stata inviata: dopo la correzione andrà rimandata. Salvo?')) return;
     const campi = { lavoro: $('mLavoro').value, tempo: $('mTempo').value, pezzi: $('mPezzi').value, note: $('mNote').value, ditta: $('mDitta').value };
+    if ($('mData') && $('mData').value) campi.data = $('mData').value;
     if ($('mLoc')) campi.loc = $('mLoc').value;
     return salvaRap('uffModifica', [campi], 'Correzioni salvate');
   }
