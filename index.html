@@ -1954,8 +1954,7 @@ function preparaWA(es) {
     const data = String(S.data || '').split('-').reverse().join('/');
     const testo = [`*${inst ? 'INSTALLAZIONE' : 'RITIRO'} – ${c.nome || 'cliente'}*`, `Codice cliente: *${ci || 'da chiedere'}*`,
       [dove, data].filter(Boolean).join(' – '), `Tecnico: ${AUTH.tecnico}`,
-      su.length ? '\n✅ Installato:\n' + su.join('\n') : '', giu.length ? '\n❌ Ritirato:\n' + giu.join('\n') : '',
-      foto.length ? `\nFoto targhette: ${foto.length}` : ''].filter(Boolean).join('\n');
+      su.length ? '\n✅ Installato:\n' + su.join('\n') : '', giu.length ? '\n❌ Ritirato:\n' + giu.join('\n') : ''].filter(Boolean).join('\n');
     const item = { uid: S.uid, t: Date.now(), n: String((es && es.n) || ''), titolo: `${inst ? 'Installazione' : 'Ritiro'} – ${c.nome || 'cliente'} (${data})`, testo, foto };
     waSalva(waLista().filter(x => x.uid !== item.uid).concat(item));
     return item;
