@@ -161,7 +161,8 @@ const leggiCod = () => {
 const salvaCod = c => { try { if (c) localStorage.setItem(K_COD(), JSON.stringify({ c, t: Date.now() })); else localStorage.removeItem(K_COD()); } catch (e) { /* browser senza memoria: lo richiederà */ } };
 let D = null;          // dati del mese dal server
 let V = { vista: 'mese', aperti: {}, form: null, wiz: null, dividi: {}, busy: false };
-let C = { q: { testo: '', torr: '', tec: '', anno: '' }, ris: null, rap: null, modifica: false, annulla: false, da: 'cerca' };
+const meseOggi = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+let C = { q: { testo: '', torr: '', tec: '', anno: '', mese: meseOggi() }, ris: null, rap: null, modifica: false, annulla: false, da: 'cerca' };
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const euro = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
@@ -703,10 +704,11 @@ function vistaCerca() {
     <div class="filtri">
       <select id="cTorr" aria-label="Torrefazione"><option value="">Tutte le torrefazioni</option>${(r ? r.torrs : []).map(t => `<option ${t === q.torr ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select id="cTec" aria-label="Tecnico"><option value="">Tutti i tecnici</option>${(r ? r.tecs : []).map(t => `<option ${t === q.tec ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-      <select id="cAnno" aria-label="Anno"><option value="">Tutti gli anni</option>${(r ? r.anni : []).map(t => `<option ${String(t) === String(q.anno) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="cMese" aria-label="Mese"><option value="">Tutti i mesi</option>${[...new Set([q.mese].concat(r && r.mesi ? r.mesi : []).filter(Boolean))].sort().reverse().map(m => `<option value="${m}" ${m === q.mese ? 'selected' : ''}>${esc(nomeMese(m))}</option>`).join('')}</select>
+      <select id="cAnno" aria-label="Anno" ${q.mese ? 'disabled title="Con un mese scelto l\'anno non serve"' : ''}><option value="">Tutti gli anni</option>${(r ? r.anni : []).map(t => `<option ${String(t) === String(q.anno) ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div></div>`;
   if (!r) return h + '<p class="sub">Scrivi qualcosa e premi Cerca, oppure premi Cerca per vedere gli ultimi rapportini.</p>';
-  h += `<p class="sub">${r.totale ? `${r.totale} rapportin${r.totale === 1 ? 'o' : 'i'}${r.totale > r.risultati.length ? ` (mostro i ${r.risultati.length} più recenti: restringi la ricerca)` : ''}` : 'Nessun rapportino trovato.'}</p>`;
+  h += `<p class="sub">${r.totale ? `${r.totale} rapportin${r.totale === 1 ? 'o' : 'i'}${q.mese ? ' di ' + esc(nomeMese(q.mese)) : ''}${r.totale > r.risultati.length ? ` (mostro i ${r.risultati.length} più recenti: restringi la ricerca)` : ''}` : 'Nessun rapportino trovato' + (q.mese ? ' in ' + esc(nomeMese(q.mese)) : '') + '.'}${q.mese ? ' <button class="link" data-a="tuttiMesi">Cerca in tutti i mesi</button>' : ''}</p>`;
   h += r.risultati.map(x => `<div class="ris ${x.annullato ? 'ann' : ''}" data-a="apri" data-n="${x.n}"><div><b>N. ${esc(x.num)}</b> · ${esc(x.data)} · <b>${esc(x.cliente)}</b>
       <div class="sub">${esc(x.torr)} · ${esc(x.ditta)}${x.loc ? ' · ' + esc(x.loc) : ''}${x.tec ? ' · ' + esc(x.tec) : ''}${x.annullato ? ' · ANNULLATO' : ''}</div>
       <div class="sub">${esc(x.lavoro)}</div></div><div class="num" style="font-size:18px">${euro(x.tot)}</div></div>`).join('');
@@ -775,7 +777,8 @@ function vistaRap() {
 }
 
 async function cerca() {
-  C.q = { testo: ($('cTesto') || {}).value || '', torr: ($('cTorr') || {}).value || '', tec: ($('cTec') || {}).value || '', anno: ($('cAnno') || {}).value || '' };
+  const mese = $('cMese') ? $('cMese').value : C.q.mese;
+  C.q = { testo: ($('cTesto') || {}).value || '', torr: ($('cTorr') || {}).value || '', tec: ($('cTec') || {}).value || '', anno: mese ? '' : (($('cAnno') || {}).value || ''), mese };
   $('busy').textContent = 'Cerco…'; $('busy').classList.add('on');
   try { C.ris = await run('uffCerca', K, C.q); } catch (e) { toast(errMsg(e), 'err'); }
   finally { $('busy').classList.remove('on'); $('busy').textContent = 'Salvo…'; render(); }
@@ -804,7 +807,9 @@ document.addEventListener('click', async ev => {
   if (a === 'mese') return caricaMese(spostaMese(D.mese, Number(b.dataset.d)));
   if (a === 'esci') { salvaCod(''); K = ''; D = null; if (PC) { NOME = ''; return vistaChi(); } return vistaCodice(false); }
   if (a === 'vaiMese') { V.vista = 'mese'; if (C.sporco) { C.sporco = false; return caricaMese(D.mese); } return render(); }
-  if (a === 'vaiCerca') { V.vista = 'cerca'; render(); if (!C.ris) cerca(); return; }
+  // 18/12: «Cerca rapportino» si apre sempre sul mese corrente (testo e altri filtri restano)
+  if (a === 'vaiCerca') { V.vista = 'cerca'; C.q.mese = meseOggi(); C.q.anno = ''; render(); cerca(); return; }
+  if (a === 'tuttiMesi') { if ($('cMese')) $('cMese').value = ''; C.q.mese = ''; return cerca(); }
   if (a === 'ricarica') { document.body.style.opacity = '.5'; try { location.reload(); } catch (e) { location.href = location.href; } return; }
   if (a === 'vaiCrusc') { V.vista = 'crusc'; render(); if (!Q.dati && !Q.carico) caricaCrusc(); return; }
   if (a === 'crAggiorna') return caricaCrusc();
@@ -1010,7 +1015,7 @@ document.addEventListener('click', async ev => {
     return fatto(await salva('uffSalvaIncasso', [g.occ[0].n, v], 'Importo salvato'));
   }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'selMese') caricaMese(ev.target.value); });
+document.addEventListener('change', ev => { if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
 document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
