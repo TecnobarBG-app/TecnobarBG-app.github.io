@@ -16,7 +16,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;              // font, registro Google: come sempre
   if (/ufficio/i.test(url.pathname)) return;                     // backoffice: mai copie vecchie
-  const pagina = req.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname);
+  // solo l'app dei tecnici (index.html): le altre pagine del sito (es. ufficio-vendite.html) passano senza copie
+  const pagina = /\/(index\.html)?$/.test(url.pathname);
+  if (req.mode === 'navigate' && !pagina) return;
   if (!pagina && !/\.png$/i.test(url.pathname)) return;
   const chiave = pagina ? './index.html' : req;
   e.respondWith(new Promise(resolve => {

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listino vendite</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="apple-touch-icon" href="icona-180.png"><link rel="icon" href="icona-192.png">
+<meta name="apple-mobile-web-app-title" content="Listino">
+<meta name="theme-color" content="#c8102e">
+
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e12);--ink:light-dark(#121216,#f2f2f4);--mut:light-dark(#5d5d66,#a6a6b0);--line:light-dark(#e3e3e8,#2a2a31);--soft:light-dark(#f5f5f7,#18181d);--red:#c8102e;--redsoft:light-dark(#fdeef0,#2a1418);--ok:#00a862}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--red);color:#fff;padding:22px 16px 18px}
+header .in{max-width:1100px;margin:auto}
+header h1{font-size:clamp(30px,6vw,46px)}
+header p{margin:6px 0 14px;opacity:.9;font-size:15px}
+#q{width:100%;font-size:18px;padding:14px 16px;border-radius:12px;border:0;background:#fff;color:#121216}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;max-width:1100px;margin:auto;scrollbar-width:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:10px 14px;min-height:44px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<header><div class="in"><h1>Listino vendite</h1><p id="sub">Faema · Casadio · VBM · Brita · prezzi di listino</p>
+<input id="q" type="search" placeholder="Cerca: e71 2 gruppi, x30, md5000, lavabicchieri…" autocomplete="off" aria-label="Cerca prodotto"></div></header>
+<nav class="chips" id="marche" aria-label="Marche"></nav><nav class="chips" id="cats" aria-label="Categorie" style="padding-top:0"></nav>
+<style>
+main{max-width:1100px;margin:auto;padding:0 16px 120px}
+#info{color:var(--mut);font-size:14px;margin:4px 0 10px}
+#list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg);display:flex;flex-direction:column;gap:6px;text-align:left;width:100%}
+.ph{display:flex;align-items:center;justify-content:center;height:150px;background:#fff;border-radius:10px;overflow:hidden;margin-bottom:4px}
+.ph img{max-width:100%;max-height:100%;object-fit:contain}
+.ph.no{background:var(--soft);color:var(--mut);font-size:13px}
+.dimg{background:#fff;border-radius:14px;display:flex;justify-content:center;padding:10px;margin:12px 0}
+.dimg img{max-width:100%;max-height:280px;object-fit:contain}
+.card .t{font:700 18px/1.15 "Space Grotesk",Inter,sans-serif}
+.card .v{color:var(--mut);font-size:14px}
+.card .p{font:700 24px "Space Grotesk",Inter,sans-serif;color:var(--red)}
+.card .k{font-size:13px;color:var(--mut)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cmp{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 12px;min-height:44px;font-size:14px}
+.cmp.on{background:var(--ink);color:var(--bg)}
+</style>
+<main><div id="stato" class="nota" style="display:none"></div><div id="info"></div><div id="list"></div></main>
+<style>
+#det,#conf{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;z-index:5}
+#det.open,#conf.open{display:block}
+.top{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:8px 12px;z-index:2}
+.top button{border:0;background:none;font-size:22px;min-width:44px;min-height:44px}
+.dbody{max-width:820px;margin:auto;padding:16px 16px 80px}
+.dbody h2{font-size:clamp(26px,5vw,36px)}
+.price{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0 4px}
+.price b{font:700 34px "Space Grotesk",Inter,sans-serif;color:var(--red)}
+.eye{border:1px solid var(--line);background:var(--soft);border-radius:10px;min-height:44px;padding:8px 12px;display:inline-flex;align-items:center;gap:6px}
+.costo{background:var(--redsoft);border-radius:12px;padding:12px 14px;margin:8px 0;display:none}
+.costo.on{display:block}
+.costo input{width:84px;padding:8px;border-radius:8px;border:1px solid var(--line);font-size:16px}
+table{width:100%;border-collapse:collapse;margin:8px 0 18px}
+td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:15px}
+th{font-weight:600;color:var(--mut);width:42%}
+td.e{text-align:right;white-space:nowrap}
+h3{font-size:20px;margin-top:18px}
+.nota{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--mut);margin-top:14px}
+.ctab th{width:auto;position:sticky;left:0;background:var(--bg)}
+.ctab td{min-width:150px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);padding:10px 16px;display:none;align-items:center;justify-content:space-between;gap:10px;z-index:4}
+#bar.on{display:flex}
+#bar button{background:var(--red);color:#fff;border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:600}
+.costo .row>span:last-child{white-space:nowrap}
+</style>
+<div id="det" role="dialog" aria-modal="true" aria-label="Scheda prodotto"></div>
+<div id="conf" role="dialog" aria-modal="true" aria-label="Confronto"></div>
+<div id="bar"><span id="barTxt"></span><span><button id="barSvuota" style="background:none;color:inherit;border:1px solid currentColor">Svuota</button> <button id="barVai">Confronta</button></span></div>
+<script>
+/* LISTINO VENDITE – Tecnobar (18/12/2026). Dati e sconti dal registro (Vendite.gs), solo con link e codice dell'ufficio. */
+const API_URL = 'https://script.google.com/macros/s/AKfycbx54WnC-3Ua-yVn9S3rqKctnb1FQk69DPtNPEvDUcwQFdrmjRIGYBXXjqoxPf9ZOFjytQ/exec';
+const IMG = 'vendite-img/';
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = n => typeof n === 'number' && isFinite(n) ? '€ ' + n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (n ? esc(n) : '—');
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const num = s => { const n = Number(String(s || '').replace('%', '').replace(',', '.').trim()); return isFinite(n) ? n : NaN; };
+const LS = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const SS = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+
+/* ---------- accesso: stesso link (?u=) e stesso codice del backoffice ---------- */
+let CHIAVE = new URLSearchParams(location.search).get('u') || LS('vend_u') || '';
+if (CHIAVE) SS('vend_u', CHIAVE);
+const K_COD = () => 'uffcodice_' + CHIAVE.slice(0, 12);
+const leggiCod = () => { const o = LS(K_COD()); return o && o.c && Date.now() - (o.t || 0) < 30 * 86400000 ? String(o.c) : ''; };
+const salvaCod = c => SS(K_COD(), c ? { c, t: Date.now() } : null);
+function run(fn, ...args) {
+  const ctl = window.AbortController ? new AbortController() : null;
+  const tmo = setTimeout(() => ctl && ctl.abort(), 90000);
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn, args }), signal: ctl ? ctl.signal : undefined, redirect: 'follow' })
+    .then(r => { if (!r.ok) throw new Error('Il registro non risponde (' + r.status + ').'); return r.json(); })
+    .then(j => { clearTimeout(tmo); if (j && j.ok) return j.r; throw new Error((j && j.e) || 'Errore sconosciuto'); })
+    .catch(e => { clearTimeout(tmo); throw (e && e.name === 'AbortError') ? new Error('Il registro non risponde: riprova.') : (e instanceof TypeError ? new Error('Connessione assente o registro non raggiungibile.') : e); });
+}
+
+let DATA = null, P = [], marca = 'Tutte', cat = 'Tutto', sel = [], conSconti = false;
+const M = p => (DATA && DATA.marche && DATA.marche[p.marca]) || {};
+const spec = (p, re) => { const s = (p.specs || []).find(x => re.test(x[0])); return s ? s[1] : ''; };
+const testo = p => norm([p.marca, p.nome, p.ver, p.linea, p.cat, ...(p.specs || []).map(s => s.join(' ')), p.alim].join(' ') + ' ' + norm(p.ver).replace('a/', ' ') + ' gruppi');
+const catsDi = () => ['Tutto', ...new Set(P.filter(p => marca === 'Tutte' || p.marca === marca).map(p => p.cat))];
+function stato(t, rosso) { const s = $('stato'); s.style.display = t ? 'block' : 'none'; s.innerHTML = t || ''; s.style.color = rosso ? '#b42318' : ''; }
+
+function usa(d, daServer) {
+  DATA = d; P = d.prodotti || []; conSconti = !!daServer;
+  P.forEach(p => { p._t = testo(p); });
+  if (daServer) SS('vend_cache', { marche: d.marche, prodotti: P.map(p => { const x = Object.assign({}, p); delete x.sc; delete x._t; return x; }), t: Date.now() });
+  chips(); lista();
+}
+function carica() {
+  const c = leggiCod();
+  if (!CHIAVE) { stato('Apri la pagina dal tuo link personale del backoffice, aggiungendo <b>ufficio-vendite.html</b> al posto di <b>ufficio.html</b>.', true); return; }
+  if (!c) return chiediCodice(false);
+  const cache = LS('vend_cache');
+  if (cache && !DATA) { usa(cache, false); stato('Aggiorno listino e sconti dal registro…'); }
+  else if (!DATA) stato('Leggo il listino dal registro…');
+  run('vendDati', CHIAVE + ':' + c).then(d => { usa(d, true); stato(''); })
+    .catch(e => {
+      const m = String(e.message || e);
+      if (m === 'CODICE_ERRATO') { salvaCod(''); return chiediCodice(true); }
+      if (m === 'SERVE_CODICE') { salvaCod(''); return chiediCodice(false); }
+      if (m.indexOf('SERVE_NOME') === 0) return stato('Questo è il link del PC dell\'officina: per il listino vendite usa il tuo link personale.', true);
+      stato(esc(m) + (DATA ? '<br>Vedi i prezzi dell\'ultima volta; costi e margini non sono disponibili.' : '') + ' <button class="cmp" id="riprova">Riprova</button>', true);
+      const b = $('riprova'); if (b) b.onclick = carica;
+    });
+}
+function chiediCodice(sbagliato) {
+  stato(`<b>Codice personale</b> (lo stesso del backoffice)${sbagliato ? ' – <span style="color:#b42318">codice sbagliato, riprova</span>' : ''}<br>
+    <input id="cod" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="font-size:20px;padding:10px;width:140px;letter-spacing:.3em;margin-top:8px;border:1px solid var(--line);border-radius:8px">
+    <button class="cmp" id="entra" style="margin-left:8px">Entra</button>`);
+  const entra = () => { const v = $('cod').value.trim(); if (!/^\d{4,6}$/.test(v)) return; salvaCod(v); stato('Leggo il listino dal registro…'); carica(); };
+  $('entra').onclick = entra; $('cod').onkeydown = e => { if (e.key === 'Enter') entra(); }; $('cod').focus();
+}
+
+/* ---------- elenco ---------- */
+function lista() {
+  const parole = norm($('q').value).replace(/(\d)\s*gruppi?/g, 'a/$1').split(/\s+/).filter(Boolean);
+  const r = P.filter(p => (marca === 'Tutte' || p.marca === marca) && (cat === 'Tutto' || p.cat === cat) && parole.every(w => p._t.includes(w)));
+  $('info').textContent = !P.length ? '' : r.length + (r.length === 1 ? ' prodotto' : ' prodotti') + (marca !== 'Tutte' ? ' ' + marca : '') + (cat !== 'Tutto' ? ' · ' + cat.toLowerCase() : '');
+  $('list').innerHTML = !P.length ? '' : r.length ? r.map(p => `<div class="card"><button class="card" style="border:0;padding:0;gap:4px" data-id="${esc(p.id)}">
+      ${p.img ? `<span class="ph"><img src="${IMG + esc(p.img)}" alt="" loading="lazy" decoding="async"></span>` : '<span class="ph no">Foto non disponibile nel listino</span>'}
+      <span class="t">${esc(p.nome)}</span><span class="v">${esc(p.marca)} · ${esc([p.ver, p.cat].filter(Boolean).join(' · '))}</span>
+      <span class="p">${eur(p.prezzo)}</span>
+      <span class="k">${esc([spec(p, /^Dimensioni/), spec(p, /^Potenza/) && 'Potenza ' + spec(p, /^Potenza/), p.alim].filter(Boolean).join(' · '))}</span></button>
+      <div class="row"><span class="k">pag. ${esc(p.pag)}</span><button class="cmp ${sel.includes(String(p.id)) ? 'on' : ''}" data-cmp="${esc(p.id)}">${sel.includes(String(p.id)) ? '✓ Nel confronto' : '+ Confronta'}</button></div></div>`).join('')
+    : '<p>Nessun prodotto. Prova con meno parole.</p>';
+  barra();
+}
+function chips() {
+  const marche = ['Tutte', ...new Set(P.map(p => p.marca))];
+  $('marche').innerHTML = marche.map(m => `<button class="${m === marca ? 'on' : ''}" data-marca="${esc(m)}">${esc(m)}</button>`).join('');
+  $('cats').innerHTML = catsDi().map(c => `<button class="${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+}
+function barra() { $('bar').classList.toggle('on', sel.length > 0); $('barTxt').textContent = sel.length + ' nel confronto (max 3)'; }
+
+/* ---------- costo e margine (nascosti finché non si tocca l'occhio) ---------- */
+// aff = sconto d'acquisto per questo affare (scritto a mano, non salvato); cli = sconto al cliente
+let AFF = { id: null, acq: '', cli: '' };
+function calcolo(p) {
+  const L = typeof p.prezzo === 'number' ? p.prezzo : NaN;
+  const acqMano = num(AFF.acq);
+  let fatt = null, desc = '';
+  if (AFF.acq !== '' && acqMano > 0 && acqMano < 100) { fatt = 1 - acqMano / 100; desc = acqMano.toLocaleString('it-IT') + '% scritto a mano per questo affare'; }
+  else if (p.sc) { fatt = (1 - (p.sc.s1 || 0) / 100) * (1 - (p.sc.s2 || 0) / 100); desc = [p.sc.s1 ? p.sc.s1 + '%' : '', p.sc.s2 ? '+ ' + p.sc.s2 + '%' : ''].filter(Boolean).join(' ') + (p.sc.offerta ? ' · offerta' + (p.sc.al ? ' fino al ' + p.sc.al : '') : '') + (p.sc.nota ? ' · ' + p.sc.nota : ''); }
+  const costo = fatt != null && isFinite(L) ? Math.round(L * fatt * 100) / 100 : null;
+  const sCli = num(AFF.cli), cliente = isFinite(L) ? (AFF.cli !== '' && sCli >= 0 && sCli < 100 ? Math.round(L * (1 - sCli / 100) * 100) / 100 : L) : null;
+  return { L, costo, desc, cliente, marg: costo != null && cliente != null ? cliente - costo : null };
+}
+function costoHtml(p) {
+  if (!conSconti) return `<div class="costo" id="costo"><p style="margin:0">Costi e margini arrivano dal registro: servono la connessione e il codice.</p></div>`;
+  const c = calcolo(p);
+  const pct = (a, b) => a && b ? ' (' + (Math.round((a / b) * 1000) / 10).toLocaleString('it-IT') + '%)' : '';
+  return `<div class="costo" id="costo">
+    <div class="row"><span>Sconto d'acquisto</span><b>${c.desc ? esc(c.desc) : 'non impostato'}</b></div>
+    ${!p.sc && AFF.acq === '' ? `<p style="margin:6px 0 0;font-size:14px">Per ${esc(p.marca)} – ${esc(p.cat.toLowerCase())} manca lo sconto nella scheda «Sconti vendita» del registro. Puoi scriverlo qui sotto per questo affare.</p>` : ''}
+    <div class="row" style="margin-top:8px"><span>Sconto d'acquisto per questo affare</span><span><input id="acq" type="text" inputmode="decimal" placeholder="${p.sc ? 'standard' : '—'}" value="${esc(AFF.acq)}" aria-label="Sconto d'acquisto per questo affare"> %</span></div>
+    <div class="row" style="margin-top:12px"><span>Vostro costo</span><b>${eur(c.costo)}</b></div>
+    <div class="row" style="margin-top:12px"><span>Sconto al cliente</span><span><input id="cli" type="text" inputmode="decimal" placeholder="0" value="${esc(AFF.cli)}" aria-label="Sconto al cliente in percentuale"> %</span></div>
+    <div class="row"><span>Prezzo al cliente</span><b>${eur(c.cliente)}</b></div>
+    <div class="row"><span>Margine</span><b style="color:${c.marg != null && c.marg < 0 ? '#b42318' : 'inherit'}">${eur(c.marg)}${pct(c.marg, c.cliente)}</b></div>
+    <p style="margin:8px 0 0;font-size:13px;color:var(--mut)">Gli sconti scritti qui valgono solo finché la scheda è aperta.</p></div>`;
+}
+function rifaiCosto(p) {
+  const box = $('costo'); if (!box) return;
+  const aperto = box.classList.contains('on'), foc = document.activeElement && document.activeElement.id, pos = foc && document.activeElement.selectionStart;
+  box.outerHTML = costoHtml(p);
+  if (aperto) $('costo').classList.add('on');
+  legaCosto(p);
+  if (foc && $(foc)) { $(foc).focus(); try { $(foc).setSelectionRange(pos, pos); } catch (e) { } }
+}
+function legaCosto(p) {
+  if ($('acq')) $('acq').oninput = e => { AFF.acq = e.target.value.trim(); rifaiCosto(p); };
+  if ($('cli')) $('cli').oninput = e => { AFF.cli = e.target.value.trim(); rifaiCosto(p); };
+}
+function apri(id) {
+  const p = P.find(x => String(x.id) === String(id)); if (!p) return;
+  AFF = { id: p.id, acq: '', cli: '' };
+  const tab = rows => `<table>${rows.map(r => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
+  const prezzi = rows => `<table>${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="e">${eur(r[1])}</td></tr>`).join('')}</table>`;
+  $('det').innerHTML = `<div class="top"><button id="chiudi" aria-label="Chiudi">←</button><b>${esc(p.linea)}</b></div><div class="dbody">
+    ${p.img ? `<div class="dimg"><img src="${IMG + esc(p.img)}" alt="${esc(p.nome)}"></div>` : ''}<h2>${esc(p.nome)}</h2><div style="color:var(--mut)">${esc(p.marca)} · ${esc([p.ver, p.cat].filter(Boolean).join(' · '))}</div>
+    <div class="price"><b>${eur(p.prezzo)}</b><span style="color:var(--mut)">${p.marca === 'Faema' ? 'listino, IVA esclusa' : 'listino'}</span>
+      <button class="eye" id="occhio" aria-pressed="false" aria-label="Mostra costo e margine">👁 Costo</button></div>
+    ${costoHtml(p)}
+    ${(p.specs || []).length ? '<h3>Caratteristiche</h3>' + tab(p.specs) : '<div class="nota">Il listino ' + esc(p.marca) + ' non riporta dati tecnici per questo prodotto.</div>'}
+    ${p.alim || M(p).install ? '<h3>Alimentazione e installazione</h3>' + tab([['Alimentazione', p.alim || '—']].concat(M(p).install ? [['Acqua', M(p).install]] : [])) : ''}
+    ${(p.opt || []).length ? '<h3>Optional (montati in fabbrica)</h3>' + prezzi(p.opt) : ''}
+    ${(p.kit || []).length ? '<h3>Kit e accessori</h3>' + prezzi(p.kit) : ''}
+    ${p.note ? `<div class="nota"><b>Nota:</b> ${esc(p.note)}</div>` : ''}
+    <div class="nota">${esc(M(p).fonte || '')} Pagina ${esc(p.pag)} del listino.${p.cat === 'Macinadosatori' && M(p).mac ? ' ' + esc(M(p).mac) : ''}</div></div>`;
+  $('det').classList.add('open'); $('det').scrollTop = 0; document.body.style.overflow = 'hidden';
+  $('chiudi').onclick = chiudi;
+  $('occhio').onclick = () => { const on = !$('costo').classList.contains('on'); $('costo').classList.toggle('on', on); $('occhio').setAttribute('aria-pressed', on); $('occhio').textContent = on ? '🙈 Nascondi' : '👁 Costo'; };
+  legaCosto(p);
+}
+function chiudi() { $('det').classList.remove('open'); $('conf').classList.remove('open'); document.body.style.overflow = ''; $('det').innerHTML = ''; AFF = { id: null, acq: '', cli: '' }; }
+function confronta() {
+  const ps = sel.map(id => P.find(p => String(p.id) === id)).filter(Boolean);
+  const etichette = [...new Set(ps.flatMap(p => (p.specs || []).map(s => s[0])))];
+  const val = (p, k) => ((p.specs || []).find(s => s[0] === k) || [, '—'])[1];
+  $('conf').innerHTML = `<div class="top"><button id="chiudi2" aria-label="Chiudi">←</button><b>Confronto</b></div><div class="dbody" style="max-width:1100px">
+    <div class="scroll"><table class="ctab"><tr><th></th>${ps.map(p => `<td><b>${esc(p.nome)}</b><br><span style="color:var(--mut)">${esc(p.marca)} · ${esc(p.ver)}</span></td>`).join('')}</tr>
+    <tr><th>Prezzo listino</th>${ps.map(p => `<td><b style="color:var(--red)">${eur(p.prezzo)}</b></td>`).join('')}</tr>
+    ${etichette.map(k => `<tr><th>${esc(k)}</th>${ps.map(p => `<td>${esc(val(p, k))}</td>`).join('')}</tr>`).join('')}
+    <tr><th>Alimentazione</th>${ps.map(p => `<td>${esc(p.alim || '—')}</td>`).join('')}</tr></table></div></div>`;
+  $('conf').classList.add('open'); document.body.style.overflow = 'hidden'; $('chiudi2').onclick = chiudi;
+}
+document.addEventListener('click', e => {
+  const mm = e.target.closest('[data-marca]'); if (mm) { marca = mm.dataset.marca; cat = 'Tutto'; chips(); lista(); return; }
+  const c = e.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; chips(); lista(); return; }
+  const m = e.target.closest('[data-cmp]'); if (m) { const id = m.dataset.cmp; sel = sel.includes(id) ? sel.filter(x => x !== id) : sel.length < 3 ? sel.concat(id) : sel; lista(); return; }
+  const d = e.target.closest('[data-id]'); if (d) apri(d.dataset.id);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudi(); });
+$('q').addEventListener('input', lista);
+$('barVai').onclick = confronta; $('barSvuota').onclick = () => { sel = []; lista(); };
+// tornando sull'app dopo un po' (icona sulla Home) riprendo sconti e prezzi aggiornati
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && DATA && Date.now() - (window._ult || 0) > 10 * 60000) { window._ult = Date.now(); carica(); } });
+window._ult = Date.now();
+carica();
+}
+</script></body></html>
