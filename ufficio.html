@@ -158,7 +158,22 @@ const leggiCod = () => {
     return String(o.c);
   } catch (e) { return ''; }
 };
-const salvaCod = c => { try { if (c) localStorage.setItem(K_COD(), JSON.stringify({ c, t: Date.now() })); else localStorage.removeItem(K_COD()); } catch (e) { /* browser senza memoria: lo richiederà */ } };
+const salvaCod = c => { try { if (c) localStorage.setItem(K_COD(), JSON.stringify({ c, t: Date.now() })); else { localStorage.removeItem(K_COD()); localStorage.removeItem(K_CACHE()); } } catch (e) { /* browser senza memoria: lo richiederà */ } };
+// Apertura veloce (21/12): l'ultimo mese letto resta salvato su questo computer. All'apertura si vede subito,
+// intanto si chiede al registro la versione aggiornata; finché non arriva non si può salvare niente.
+// Solo sui dispositivi personali (codice ricordato), mai sul PC dell'officina. «Esci» lo cancella.
+const K_CACHE = () => 'uffcache_' + CHIAVE.slice(0, 12);
+const CACHE_ORE = 72;
+const hashK = k => { let h = 5381; for (let i = 0; i < k.length; i++) h = ((h * 33) ^ k.charCodeAt(i)) >>> 0; return h.toString(36); };
+const leggiCache = () => {
+  try {
+    if (PC) return null;
+    const o = JSON.parse(localStorage.getItem(K_CACHE()) || 'null');
+    if (!o || o.k !== hashK(K) || !o.d || Date.now() - o.t > CACHE_ORE * 3600000) return null;
+    return o;
+  } catch (e) { return null; }
+};
+const salvaCache = d => { try { if (!PC && d) localStorage.setItem(K_CACHE(), JSON.stringify({ k: hashK(K), t: Date.now(), d })); } catch (e) { /* troppo grande o memoria piena: pazienza */ } };
 let D = null;          // dati del mese dal server
 let V = { vista: 'mese', aperti: {}, form: null, wiz: null, dividi: {}, busy: false };
 const meseOggi = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -200,6 +215,7 @@ function toast(t, tipo) {
 // chiama il server; se va bene i dati tornano aggiornati
 async function salva(fn, args, msg) {
   if (V.busy) return false;
+  if (V.vecchio) { toast('Un attimo: sto aggiornando i dati dal registro, poi puoi salvare.', 'err'); return false; }
   V.busy = true; $('busy').classList.add('on');
   try {
     D = await run(fn, K, D.mese, ...args);
@@ -209,12 +225,17 @@ async function salva(fn, args, msg) {
   finally { V.busy = false; $('busy').classList.remove('on'); render(); }
 }
 async function caricaMese(m) {
+  // prima apertura: si mostra subito l'ultimo mese salvato su questo computer, poi si aggiorna
+  if (!D && !m) { const c = leggiCache(); if (c && c.d.mese === meseOggi()) { D = c.d; V.vecchio = c.t; render(); } }
+  if (V.vecchio && !m) return aggiornaDaCache_();
+  V.vecchio = 0;
   $('busy').textContent = 'Carico…'; $('busy').classList.add('on');
   const lento = setTimeout(() => { if (!D) $('app').innerHTML = '<p>Il registro ci mette tanto a rispondere… (se dopo un minuto è ancora così, ricarica la pagina)</p>'; }, 25000);
   try {
     const r = await run('uffDati', K, m || '');
     if (!r) throw new Error('Il registro ha risposto, ma senza dati leggibili dalla pagina (esegui provaUfficio nell\'editor e guarda il log).');
     D = r; V.form = null; V.aperti = {};
+    if (!m || m === meseOggi()) salvaCache(r);
   }
   catch (e) {
     const m = errMsg(e);
@@ -223,6 +244,22 @@ async function caricaMese(m) {
     toast(m, 'err'); if (!D) $('app').innerHTML = `<div class="card rosso"><h2>Non riesco a leggere il registro</h2><p>${esc(m)}</p><p class="sub">Manda questo messaggio a chi gestisce l'app.</p></div>`;
   }
   finally { clearTimeout(lento); $('busy').classList.remove('on'); $('busy').textContent = 'Salvo…'; render(); }
+}
+
+// aggiornamento in sottofondo dopo aver mostrato i dati salvati: la pagina resta usabile per guardare
+async function aggiornaDaCache_() {
+  try {
+    const r = await run('uffDati', K, '');
+    if (!r) throw new Error('Il registro ha risposto senza dati.');
+    if (!V.vecchio) return;   // nel frattempo è stato caricato un altro mese: questo risultato non serve più
+    D = r; V.vecchio = 0; salvaCache(r);
+  } catch (e) {
+    const m = errMsg(e);
+    if (m.indexOf('SERVE_NOME:') === 0 || m === 'SERVE_CODICE' || m === 'CODICE_ERRATO') { try { localStorage.removeItem(K_CACHE()); } catch (x) { } V.vecchio = 0; D = null; return caricaMese(''); }
+    toast('Non riesco ad aggiornare i dati: ' + m + ' — sto mostrando quelli salvati. Ricarica la pagina tra poco.', 'err');
+    return;   // resta in sola lettura (V.vecchio)
+  }
+  render();
 }
 
 /* ---------- stato di una proforma: colore + frase ---------- */
@@ -1036,6 +1073,7 @@ function render() {
       <p class="sub">Fai uno screenshot di questo riquadro e mandalo a chi segue l'app.</p>
       <button class="btn sec piccolo" data-a="vaiMese">Torna al mese</button></div>`;
   }
+  if (V.vecchio) html = `<div class="avviso" style="position:sticky;top:0;z-index:5;background:#fff4d6;border:2px solid #e0a800;font-weight:600">⏳ Stai vedendo i dati salvati alle ${new Date(V.vecchio).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}${new Date(V.vecchio).toDateString() === new Date().toDateString() ? '' : ' del ' + new Date(V.vecchio).toLocaleDateString('it-IT')}: sto aggiornando dal registro… (puoi guardare, per salvare aspetta qualche secondo)</div>` + html;
   $('app').innerHTML = html;
   const primo = document.querySelector('.domanda input[type=text]');
   if (primo && !primo.value && window.innerWidth > 700) primo.focus();
