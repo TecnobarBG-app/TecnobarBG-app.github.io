@@ -825,6 +825,7 @@ function vPopup() {
     <button class="big-btn" data-a="pop-ci-scrivo">Lo scrivo adesso</button>
     <button class="big-btn sec2" data-a="pop-ci-nonso">Non lo so, vai avanti</button></div></div>`;
   if (UI.popup === 'wa') return vPopWA();
+  if (UI.popup === 'simili') return vPopSimili();
   if (UI.popup === 'gia') return `<div class="pop-bg"><div class="pop arancio" role="alertdialog" aria-modal="true">
     <div class="pop-ico">?</div>
     <div class="pop-t">Sei sicuro che abbiamo già i suoi dati?</div>
@@ -1354,7 +1355,7 @@ function pListaPezzi() {
   const we2 = segafredo && D.we2 && D.we2.length ? (q ? D.we2.filter(n => match(n, q)) : D.we2) : [];
   const qOf0 = n => { const p = S.pezzi.find(p => key(p.n) === key(n)); return p ? p.q : 0; };
   const blocco = we2.length ? `<div class="lbl" style="font-size:14px">Ricambi WE2</div>
-    <div class="grid1" style="gap:6px;margin-bottom:14px">${we2.map(n => `<button class="sheet-it" data-a="add-pezzo" data-v="${esc(n)}"><span>${esc(n)}</span><small>${qOf0(n) ? 'già ×' + qOf0(n) : ''}</small>${SVG.plus()}</button>`).join('')}</div>` : '';
+    <div class="grid1" style="gap:6px;margin-bottom:14px">${we2.map(n => `<button class="sheet-it" data-a="add-pezzo-diretto" data-v="${esc(n)}"><span>${esc(n)}</span><small>${qOf0(n) ? 'già ×' + qOf0(n) : ''}</small>${SVG.plus()}</button>`).join('')}</div>` : '';
   return blocco + pListaPezziAltri(q, new Set(we2.map(key)));
 }
 function pListaPezziAltri(q, esclusi) {
@@ -1362,7 +1363,7 @@ function pListaPezziAltri(q, esclusi) {
   const qOf = n => { const p = S.pezzi.find(p => key(p.n) === key(n)); return p ? p.q : 0; };
   return `<div class="lbl" style="font-size:14px">${q ? 'Risultati' : (D.pezzi.length ? 'Usati più spesso' : 'Scrivi il nome del pezzo qui sopra')}</div>
     <div class="grid1" style="gap:6px">${res.map(n => `<button class="sheet-it" data-a="add-pezzo" data-v="${esc(n)}"><span>${esc(n)}</span><small>${qOf(n) ? 'già ×' + qOf(n) : ''}</small>${SVG.plus()}</button>`).join('')}
-    ${q ? `<button class="sheet-it" style="border:2px dashed var(--color-accent-800);background:var(--color-accent-100);color:var(--color-accent-800)" data-a="add-pezzo" data-v="${esc(q)}"><span>+ Aggiungi «${esc(q)}»</span></button>` : ''}</div>`;
+    ${q ? `<button class="sheet-it" style="border:2px dashed var(--color-accent-800);background:var(--color-accent-100);color:var(--color-accent-800)" data-a="add-scritto" data-v="${esc(q)}"><span>+ Aggiungi «${esc(q)}»</span></button>` : ''}</div>`;
 }
 
 /* ---------- Ricevuta e timbro ---------- */
@@ -1759,7 +1760,12 @@ const A = {
   'pop-ver-torno': () => { UI.popup = ''; render(); },
   'pop-ver-avanti': () => { UI.popup = ''; S.verificheNo = true; A.avanti(true); },
   'pop-ci-nonso': () => { UI.popup = ''; S.ciNonSo = true; A.avanti(UI.popForza); },
-  'add-pezzo': v => { aggiungiPezzo(v, 1); set({ sheet: false, pezzoQ: '' }); },
+  'add-pezzo': v => controllaPezzo(v, true),            // scelto dall'elenco
+  'add-scritto': v => controllaPezzo(v, false),         // scritto a mano («+ Aggiungi» o Invio)
+  'add-pezzo-diretto': v => aggiungiScelto(v),          // ricambi WE2: nomi già giusti
+  'sim-scegli': v => aggiungiScelto(v),
+  'sim-nuovo': () => aggiungiScelto(UI.sim ? UI.sim.q : ''),
+  'sim-correggi': () => { UI.popup = ''; UI.sim = null; render(); setTimeout(() => { const el = document.getElementById('q-pezzo'); if (el) el.focus(); }, 50); },
   // chiusura
   'uguale-firma': () => set({ ricevuto: S.firmatario }),
   timbro: v => set({ timbro: v }),
@@ -1792,6 +1798,76 @@ const A = {
   nuovo: () => { clearDraft(); S = Object.assign(initState(), { data: oggi() }); S.drafts = elencoBozze(); if (tornaAChi()) return; render(); },
   'stesso-off': () => { const keep = { oTorref: S.oTorref, oTorrNome: S.oTorrNome, oCliente: S.oCliente, oDitta: S.oDitta, oPag: S.oPag }; clearDraft(); S = Object.assign(initState(), { data: S.data, mode: 'officina', screen: 'macchina' }, keep); render(); }
 };
+/* ---------- Nomi dei pezzi: «È uno di questi?» (21/12) ----------
+   Prima di aggiungere un pezzo scritto a mano si cercano i pezzi già in elenco con un nome simile
+   (stesse parole, piccoli errori di battitura, singolare/plurale). Se ce ne sono, il tecnico sceglie
+   quello giusto oppure conferma che è un pezzo nuovo. Niente è obbligatorio.
+   - D.sinonimi (scheda «Sinonimi pezzi»): nomi scritti male → nome giusto, proposto per primo;
+   - nome di una parola sola («doccetta», «rubinetto»): si chiede sempre quale, anche se è nell'elenco. */
+const PZ_STOP = new Set(['di', 'a', 'da', 'per', 'con', 'in', 'e', 'il', 'la', 'lo', 'le', 'gli', 'i', 'del', 'della', 'dello', 'dei', 'delle', 'al', 'alla', 'x', 'pz', 'n']);
+const PZ_OPPOSTI = [['carico', 'scarico'], ['entrata', 'uscita'], ['ingresso', 'uscita'], ['mandata', 'ritorno'], ['destro', 'sinistro'], ['destra', 'sinistra'], ['dx', 'sx'],
+  ['maschio', 'femmina'], ['superiore', 'inferiore'], ['sopra', 'sotto'], ['caldo', 'freddo'], ['calda', 'fredda'], ['alto', 'basso'], ['alta', 'bassa'], ['interno', 'esterno'],
+  ['anteriore', 'posteriore'], ['grande', 'piccolo'], ['aperto', 'chiuso'], ['acqua', 'vapore'], ['lungo', 'corto'], ['lunga', 'corta'], ['singola', 'doppia'], ['singolo', 'doppio']];
+const pzRadice = w => w.length >= 5 && !/\d/.test(w) ? w.replace(/[aeiou]+$/, '') : w;
+const pzParole = s => norm(s).replace(/\bo\s*\/\s*r\b/g, 'oring').replace(/(\d),(\d)/g, '$1.$2').replace(/[^a-z0-9.\/]+/g, ' ')
+  .split(' ').map(w => w.replace(/^\.+|\.+$/g, '')).filter(w => w && !PZ_STOP.has(w)).map(pzRadice);
+const PZ_OPP = new Set(PZ_OPPOSTI.flatMap(([a, b]) => { const x = pzRadice(a), y = pzRadice(b); return [x + '|' + y, y + '|' + x]; }));
+function pzLev(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+  return p[b.length];
+}
+function pzSimile(a, b) {
+  if (a === b) return true;
+  if (/\d/.test(a) || /\d/.test(b)) return false;                       // misure e codici: devono essere uguali
+  if (PZ_OPP.has(a + '|' + b) || a === 's' + b || b === 's' + a) return false;   // carico/scarico, singola/doppia…
+  if (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a))) return true;   // elettrov → elettrovalvola
+  return a.length >= 5 && b.length >= 5 && pzLev(a, b) <= 1;           // docceta → doccetta
+}
+function candidatiPezzo(q) {
+  const pq = pzParole(q); if (!pq.length) return [];
+  const out = [], nAb = D.pezziAb || 0;
+  (D.pezzi || []).forEach((n, ord) => {
+    const pn = pzParole(n);
+    if (!pq.every(w => pn.some(x => pzSimile(w, x)))) return;
+    out.push({ n, extra: pn.length - pq.length, ord, ab: ord < nAb ? 0 : 1 });
+  });
+  return out.sort((a, b) => a.ab - b.ab || a.extra - b.extra || a.ord - b.ord).map(x => x.n);
+}
+function controllaPezzo(v, daLista) {
+  v = String(v || '').trim(); if (!v) return;
+  const sin = (D.sinonimi || {})[key(v)];
+  const iEl = (D.pezzi || []).findIndex(n => key(n) === key(v));
+  const abituale = iEl >= 0 && iEl < (D.pezziAb || 0);   // nome di Pezzi abituali: è già quello giusto
+  const generico = pzParole(v).length === 1;
+  let cand = candidatiPezzo(v);
+  if (sin) cand = [sin].concat(cand.filter(n => key(n) !== key(sin)));
+  const altri = cand.filter(n => key(n) !== key(v));
+  // nome di Pezzi abituali: si aggiunge, a meno che sia di una parola sola («Doccetta») e ci siano altri pezzi simili.
+  // Gli altri nomi (scritti a mano o usati in passato): si chiede se esistono pezzi simili.
+  if (!sin && abituale && !(generico && altri.length)) return aggiungiScelto(v);
+  if (!altri.length && !sin) return aggiungiScelto(v);
+  UI.sim = { q: v, c: cand.slice(0, 8), sin: sin || '', generico };
+  UI.popup = 'simili'; render();
+}
+function aggiungiScelto(v) {
+  UI.popup = ''; UI.sim = null;
+  if (String(v || '').trim()) aggiungiPezzo(v, 1);
+  set({ sheet: false, pezzoQ: '' });
+}
+function vPopSimili() {
+  const x = UI.sim; if (!x) return '';
+  const tit = x.sin ? `Intendevi «${esc(x.sin)}»?` : x.generico ? `Quale ${esc(x.q.toLowerCase())}?` : `Hai scritto «${esc(x.q)}». È uno di questi?`;
+  const qOf = n => { const p = S.pezzi.find(p => key(p.n) === key(n)); return p ? p.q : 0; };
+  return `<div class="pop-bg"><div class="pop arancio" role="alertdialog" aria-modal="true">
+    <div class="pop-ico">?</div>
+    <div class="pop-t">${tit}</div>
+    <div class="pop-b">Scegli il nome giusto: così l'ufficio riconosce il pezzo e mette il prezzo giusto.</div>
+    <div class="grid1" style="gap:6px">${x.c.map(n => `<button class="sheet-it" data-a="sim-scegli" data-v="${esc(n)}"><span>${esc(n)}</span><small>${qOf(n) ? 'già ×' + qOf(n) : ''}</small>${SVG.plus()}</button>`).join('')}</div>
+    ${x.c.some(n => key(n) === key(x.q)) ? '' : `<button class="big-btn sec2" style="font-size:18px" data-a="sim-nuovo">No, è un altro pezzo: aggiungi «${esc(x.q)}»</button>`}
+    <button class="big-btn sec2" style="font-size:18px" data-a="sim-correggi">Correggo quello che ho scritto</button></div></div>`;
+}
 function aggiungiPezzo(n, q = 1, almeno = false, rer = false) {
   n = String(n).trim(); if (!n) return; n = n.charAt(0).toUpperCase() + n.slice(1);
   const i = S.pezzi.findIndex(p => key(p.n) === key(n));
@@ -1823,7 +1899,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'pin') A.accedi();
-  if (e.key === 'Enter' && e.target.id === 'q-pezzo' && S.pezzoQ.trim()) A['add-pezzo'](S.pezzoQ.trim());
+  if (e.key === 'Enter' && e.target.id === 'q-pezzo' && S.pezzoQ.trim()) A['add-scritto'](S.pezzoQ.trim());
   if (e.key === 'Enter' && (e.target.id === 'fg-nome' || e.target.id === 'fg-nota')) A['fg-aggiungi']();
 });
 
