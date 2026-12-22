@@ -495,7 +495,7 @@ const LABEL = { cliente: 'Dati cliente', apparecchi: 'Apparecchi', lavoro: 'Lavo
 const K_AUTH = 'rapportino-accesso-v1', K_DRAFT = 'rapportino-bozza-v1', K_BOZZE = 'rapportino-bozze-v2';
 const GIORNI_BOZZA_VECCHIA = 3;
 const SAVE = ['screen', 'mode', 'data', 'torref', 'torrNome', 'ditta', 'cliente', 'ci', 'firmatario', 'intervento', 'pag', 'importo', 'fattura',
-  'localita', 'apps', 'minutes', 'altro', 'lavoro', 'pezzi', 'ricevuto', 'note', 'timbro', 'firma', 'photos',
+  'localita', 'apps', 'minutes', 'altro', 'lavoro', 'pezzi', 'ricevuto', 'note', 'timbro', 'firma', 'photos', 'fuori',
   'oTorref', 'oTorrNome', 'oCliente', 'oDitta', 'oPag', 'oImporto', 'oFattura', 'oTipo', 'oMarca', 'oMatricola', 'oData', 'checks', 'uid', 'carta', 'lavoroId', 'prima', 'sessioni', 'senzaPezzi', 'ciNonSo', 'verificheNo', 'ft', 'oft', 'extra'];
 
 const SVG = {
@@ -570,7 +570,7 @@ function initState() {
     screen: 'inizio', mode: null, data: oggi(), editData: false,
     torref: '', torrNome: '', ditta: '', cliente: null, locQ: '', ci: '', firmatario: '', intervento: '', pag: '', importo: '', fattura: '',
     localita: null, locaQ: '', apps: Object.fromEntries(APPS.map(a => [a.k, blankApp()])),
-    minutes: 0, altro: false, lavoro: '', pezzi: [], sheet: false, pezzoQ: '', ricevuto: '', note: '', timbro: 'foto', firma: '', photos: {},
+    minutes: 0, altro: false, lavoro: '', pezzi: [], sheet: false, pezzoQ: '', ricevuto: '', note: '', timbro: 'foto', firma: '', photos: {}, fuori: '',
     oTorref: '', oTorrNome: '', oCliente: null, oClienteQ: '', oDitta: '', oPag: '', oImporto: '', oFattura: '', oTipo: '', oMarca: '', oMatricola: '', oData: '', checks: {},
     fromSummary: false, warned: {}, expanded: {}, savedAt: '', drafts: [], uid: uid(), esito: null, carta: false, lavoroId: '', prima: 0, sessioni: [], senzaPezzi: false, ciNonSo: false, verificheNo: false, ft: ftVuoto(), oft: ftVuoto(), extra: []
   };
@@ -825,6 +825,12 @@ function vPopup() {
     <button class="big-btn" data-a="pop-ci-scrivo">Lo scrivo adesso</button>
     <button class="big-btn sec2" data-a="pop-ci-nonso">Non lo so, vai avanti</button></div></div>`;
   if (UI.popup === 'wa') return vPopWA();
+  if (UI.popup === 'furgoneProm') return `<div class="pop-bg"><div class="pop arancio" role="alertdialog" aria-modal="true">
+    <div class="pop-ico">!</div>
+    <div class="pop-t">Hai ${D && D.furgone ? D.furgone : ''} ${D && D.furgone === 1 ? 'pezzo' : 'pezzi'} da rimettere sul furgone</div>
+    <div class="pop-b">Sono i ricambi che hai montato dai clienti e non hai ancora ricaricato. Vuoi controllarli adesso?</div>
+    <button class="big-btn" data-a="fgp-si">Sì, apri «Da rimettere sul furgone»</button>
+    <button class="big-btn sec2" data-a="fgp-dopo">Ricordamelo più tardi</button></div></div>`;
   if (UI.popup === 'simili') return vPopSimili();
   if (UI.popup === 'gia') return `<div class="pop-bg"><div class="pop arancio" role="alertdialog" aria-modal="true">
     <div class="pop-ico">?</div>
@@ -1366,9 +1372,40 @@ function pListaPezziAltri(q, esclusi) {
     ${q ? `<button class="sheet-it" style="border:2px dashed var(--color-accent-800);background:var(--color-accent-100);color:var(--color-accent-800)" data-a="add-scritto" data-v="${esc(q)}"><span>+ Aggiungi «${esc(q)}»</span></button>` : ''}</div>`;
 }
 
+/* ---------- Fuori orario (tariffario 2027) ----------
+   Supplemento fisso solo se è il cliente a chiedere l'intervento fuori dall'orario normale
+   (lun–ven 8:30–19, sabato 8:30–13). Fasce e importi dal registro (Impostazioni AA). Solo rapportini dal 1/1/2027. */
+const FESTIVI = ['2027-01-01', '2027-01-06', '2027-03-28', '2027-03-29', '2027-04-25', '2027-05-01', '2027-06-02', '2027-08-15', '2027-11-01', '2027-12-08', '2027-12-25', '2027-12-26',
+  '2028-01-01', '2028-01-06', '2028-04-16', '2028-04-17', '2028-04-25', '2028-05-01', '2028-06-02', '2028-08-15', '2028-11-01', '2028-12-08', '2028-12-25', '2028-12-26'];
+const fasceFuori = () => (D.fuori && D.fuori.length ? D.fuori : [{ n: 'Lun–ven dopo le 19:00', e: 30 }, { n: 'Sabato dopo le 13:00', e: 35 }, { n: 'Domenica e festivi', e: 80 }]);
+// 22/12: per ora «solo conteggio» (D.fuoriAddebita false): il tecnico lo segna, ma non si fa pagare e non va sul rapportino
+const fuoriAttivo = () => S.mode === 'cliente' && (D && D.fuoriAddebita ? String(S.data || '') >= '2027-01-01' : true);
+const fuoriSoloConta = () => !(D && D.fuoriAddebita);
+// fascia in cui cade "adesso", se il rapportino è di oggi (solo un suggerimento: decide il tecnico)
+function fasciaAdesso() {
+  const d = new Date(), iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (S.data !== iso) return '';
+  const f = fasceFuori(), min = d.getHours() * 60 + d.getMinutes(), g = d.getDay();
+  if (g === 0 || FESTIVI.includes(iso)) return (f[2] || {}).n || '';
+  if (g === 6) return min >= 13 * 60 ? (f[1] || {}).n || '' : '';
+  return min >= 19 * 60 ? (f[0] || {}).n || '' : '';
+}
+function vFuori() {
+  if (!fuoriAttivo()) return '';
+  const adesso = fasciaAdesso();
+  const euro = e => (Number(e) || 0).toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
+  const inner = `<div style="font-size:15px;color:var(--color-neutral-800);margin:0 0 8px">Solo se <b>è il cliente</b> che ha chiesto di venire fuori orario (orario normale: lun–ven 8:30–19, sabato 8:30–13). Tocca di nuovo per togliere.</div>
+    ${fuoriSoloConta() ? '<div style="font-size:15px;margin:0 0 8px;color:var(--color-accent-800)"><b>Per ora non si fa pagare:</b> serve solo a contare quanti interventi fuori orario ci chiedono. Al cliente non cambia niente.</div>' : ''}
+    ${adesso && !S.fuori ? `<div style="font-size:15px;margin:0 0 8px;color:var(--color-accent-800)"><b>Adesso è «${esc(adesso.toLowerCase())}».</b> Se l'intervento l'ha chiesto il cliente a quest'ora, segnalo qui sotto.</div>` : ''}
+    <div class="grid1" style="gap:8px">${fasceFuori().map(x => opt(S.fuori === x.n, 'fuori', x.n, fuoriSoloConta() ? x.n : `${x.n}  +${euro(x.e)}`)).join('')}</div>
+    ${S.fuori && !fuoriSoloConta() ? '<div style="font-size:15px;margin-top:8px">Sul rapportino compare <b>«Fuori orario – su richiesta del cliente»</b>: fallo vedere a chi firma o timbra.</div>' : ''}`;
+  return facolt('fuori', 'Fuori orario <b>(solo su richiesta del cliente)</b>' + (S.fuori ? ': ' + esc(S.fuori) : ''), inner, !!S.fuori || !!adesso);
+}
+
 /* ---------- Ricevuta e timbro ---------- */
 function vChiusura(bad) {
   let h = `<div class="pad">`;
+  h += vFuori();
   h += blk(bad, 'ricevuto', `<div class="lbl">Chi ha ricevuto</div><input class="inp" value="${esc(S.ricevuto)}" data-b="ricevuto">
     ${S.firmatario && S.ricevuto.trim() !== S.firmatario.trim() ? `<button class="chip" style="margin-top:8px" data-a="uguale-firma">Uguale a chi firma: ${esc(S.firmatario)}</button>` : ''}`);
   h += facolt('note', 'Note per l\'ufficio <b>(facoltative, il cliente non le vede)</b>', `<textarea class="ta" style="min-height:96px" data-b="note">${esc(S.note)}</textarea>`, !!S.note);
@@ -1476,7 +1513,8 @@ function sezioni() {
   }
   sec('Lavoro e pezzi', 'lavoro', lav);
   const tb = (S.timbro === 'foto' ? (phs('timbro') ? 'Foto ' + phs('timbro') : '') : (S.firma ? 'Firma raccolta' : '')) || (S.carta ? 'Sul bollettino di carta' : '');
-  sec('Ricevuta e timbro', 'chiusura', [R('Ha ricevuto', S.ricevuto.trim()), R('Note per l\'ufficio', S.note.trim(), false), R(S.timbro === 'foto' ? 'Timbro' : 'Firma', tb)]);
+  sec('Ricevuta e timbro', 'chiusura', [R('Ha ricevuto', S.ricevuto.trim()), R('Note per l\'ufficio', S.note.trim(), false), R(S.timbro === 'foto' ? 'Timbro' : 'Firma', tb)]
+    .concat(fuoriAttivo() && S.fuori ? [R('Fuori orario', S.fuori + ' – su richiesta del cliente', false)] : []));
   return out;
 }
 function vRiepilogo() {
@@ -1561,6 +1599,7 @@ const A = {
     if (v === 'cliente') set({ mode: 'cliente', screen: 'cliente' }); else set({ mode: 'officina', screen: 'macchina' });
   },
   furgone: () => {
+    { const st = store.get(K_FG) || {}; st.ultimo = Date.now(); delete st.rimanda; store.set(K_FG, st); }   // aperto a mano: il promemoria riparte da oggi
     UI.ric = { carico: true }; S.screen = 'furgone'; render();
     run('appFurgone', AUTH.pin, AUTH.tecnico)
       .then(r => { UI.ric = r; if (D) D.furgone = (r.pezzi || []).reduce((a, b) => a + b.q, 0); if (S.screen === 'furgone') render(); })
@@ -1621,6 +1660,8 @@ const A = {
   riprendi: id => { const d = bozzeLocali()[id]; if (!d) { S.drafts = elencoBozze(); render(); return; } S = Object.assign(initState(), d, { drafts: [], warned: {}, fromSummary: false, sheet: false }); render(); },
   'wa-apri': id => apriWA(id),
   'wa-no': () => { UI.popup = ''; UI.wa = null; render(); },
+  'fgp-si': () => { UI.popup = ''; store.set(K_FG, { ultimo: Date.now() }); A.furgone(); },
+  'fgp-dopo': () => { const st = store.get(K_FG) || {}; st.rimanda = Date.now() + FG_RIMANDA_ORE * 3600000; store.set(K_FG, st); UI.popup = ''; render(); },
   'wa-si': () => condividiWA(),
   'wa-fatto': id => {
     if (UI.confWa !== id) { UI.confWa = id; render(); setTimeout(() => { if (UI.confWa === id) { UI.confWa = ''; render(); } }, 5000); return; }
@@ -1769,6 +1810,7 @@ const A = {
   // chiusura
   'uguale-firma': () => set({ ricevuto: S.firmatario }),
   timbro: v => set({ timbro: v }),
+  fuori: v => set({ fuori: S.fuori === v ? '' : v }),
   'cancella-firma': () => { set({ firma: '' }); },
   'firma-apri': () => { UI.firma = true; render(); },
   'firma-pulisci': () => { S.firma = ''; salvaBozza(); render(); },
@@ -2246,7 +2288,7 @@ async function invia() {
       ci: (S.cliente && !S.cliente.nuovo && !S.ciSblocca && S.cliente.ci ? S.cliente.ci.replace(/^CI/, '') : S.ci),
       firmatario: S.firmatario, intervento: S.intervento, pag: S.pag, importo: S.importo, fattura: S.fattura,
       localita: S.localita && !S.localita.altra ? S.localita.n : D.altraLoc, localitaLibera: S.localita && S.localita.altra ? S.localita.libera : '',
-      apps, ricevuto: S.ricevuto, timbro: S.timbro, fotoTimbro
+      apps, ricevuto: S.ricevuto, timbro: S.timbro, fotoTimbro, fuori: fuoriAttivo() ? S.fuori : ''
     });
     const es = await run('appInvia', AUTH.pin, r);
     es.ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
@@ -2298,6 +2340,7 @@ function avvia() {
       clearTimeout(tmo); IDB.set('dati', d);
       if (!fatto) { fatto = true; pronto(d, false); }
       else { D = d; UI.offline = false; if (!UI.firma && !_cam) render(); }   // arrivati dopo: aggiorno in silenzio
+      setTimeout(controllaPromemoriaFurgone, 800);
     }).catch(e => {
       clearTimeout(tmo);
       if (fatto) return;
@@ -2305,6 +2348,21 @@ function avvia() {
     });
   });
 }
+/* Promemoria «da rimettere sul furgone» (22/12): ogni 2 settimane, dal lunedì al venerdì, alla prima apertura
+   dell'app con pezzi da ricaricare. «Più tardi» = di nuovo dopo 3 ore e mezza. Aprire la sezione a mano azzera il conteggio.
+   Non sul tablet dell'officina. */
+const K_FG = 'rapportino-furgone-promemoria-v1', FG_GIORNI = 14, FG_RIMANDA_ORE = 3.5;
+function controllaPromemoriaFurgone() {
+  try {
+    if (!D || !AUTH || AUTH.tablet || !(D.furgone > 0) || S.mode || UI.popup || UI.firma) return;
+    const g = new Date().getDay(); if (g === 0 || g === 6) return;
+    const st = store.get(K_FG) || {};
+    if (st.rimanda && Date.now() < st.rimanda) return;
+    if (st.ultimo && Date.now() - st.ultimo < FG_GIORNI * 86400000) return;
+    UI.popup = 'furgoneProm'; render();
+  } catch (e) { /* mai bloccare l'app per un promemoria */ }
+}
+
 // Tablet di officina: torna alla scelta del nome (dopo un invio, un "Interrompi e salva", o quando si riaccende lo schermo)
 function tornaAChi(sempre) {
   if (!AUTH || (!AUTH.tablet && !sempre)) return false;

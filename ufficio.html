@@ -762,7 +762,7 @@ function vistaRap() {
   else if (r.stato === 'Inviata' || r.stato === 'Da correggere') stato = `<div class="avviso">La proforma è già stata <b>inviata${r.statoData ? ' il ' + esc(r.statoData) : ''}</b>: se correggi, andrà rimandata.</div>`;
   let h = ind + `<div class="card ${r.annullato ? 'rosso' : r.bloccato ? 'grigio' : 'blu'}"><div class="riga"><div><h2>N. ${esc(r.num)}</h2>
     <div class="sub">${esc(r.data)} · ${esc(r.torr)} · ${esc(r.ditta)}${r.tec ? ' · ' + esc(r.tec) : ''}</div></div>
-    <div style="text-align:right"><div class="num">${euro(r.tot)}</div><div class="sub">${r.officina ? 'officina' : r.chiamTolta ? '<b style="color:var(--rosso)">chiamata non addebitata</b>' : 'chiamata ' + (typeof r.chiam === 'number' ? euro(r.chiam) : esc(r.chiam))} · manodopera ${euro(r.mano)} · ricambi ${euro(r.ric)}${r.daprez ? ` · <b style="color:var(--rosso)">${r.daprez} da prezzare</b>` : ''}</div></div></div>
+    <div style="text-align:right"><div class="num">${euro(r.tot)}</div><div class="sub">${r.officina ? 'officina' : r.chiamTolta ? '<b style="color:var(--rosso)">chiamata non addebitata</b>' : 'chiamata ' + (typeof r.chiam === 'number' ? euro(r.chiam) : esc(r.chiam))} · manodopera ${euro(r.mano)} · ricambi ${euro(r.ric)}${r.fuori ? ' · <b>fuori orario: ' + esc(r.fuori) + '</b>' : ''}${r.daprez ? ` · <b style="color:var(--rosso)">${r.daprez} da prezzare</b>` : ''}</div></div></div>
     <h3 style="font-size:24px;margin-top:10px">${esc(r.cliente || r.macchina)}</h3>${stato}</div>`;
   const c = r.campi;
   if (C.modifica) {
@@ -789,6 +789,8 @@ function vistaRap() {
           : `<div id="mNoChiamBox" style="display:none;margin-top:8px"><label for="mNoChiamMotivo">Perché? <span class="sub">(es. intervento in garanzia, uscita concordata, stessa uscita di un altro rapportino)</span></label><input type="text" id="mNoChiamMotivo">
           <div class="sub">La chiamata vale 0 € e nel PDF compare «chiamata non addebitata» in rosso.</div></div>`}
       </div>` : ''}
+      ${(r.fasceFuori || []).length && (!r.fuoriAddebita || String(r.data).slice(-4) >= '2027') ? `<label class="lbl" for="mFuori"><b>Fuori orario</b> <span class="sub">(solo se l'ha chiesto il cliente${r.fuoriAddebita ? '' : ' · per ora solo conteggio, non si fa pagare'})</span></label>
+        <select class="campo" id="mFuori"><option value="">No, orario normale</option>${r.fasceFuori.map(x => `<option value="${esc(x.n)}" ${x.n === r.fuori ? 'selected' : ''}>${esc(x.n)}${r.fuoriAddebita ? ' (+' + euro(x.e) + ')' : ''}</option>`).join('')}${r.fuori && !r.fasceFuori.some(x => x.n === r.fuori) ? `<option selected value="${esc(r.fuori)}">${esc(r.fuori)} (non più in Impostazioni)</option>` : ''}</select>` : ''}
       <label class="lbl" for="mDitta"><b>Ditta</b></label><select class="campo" id="mDitta"><option value="">${r.torr === D.segafredo ? '(automatica: ' + esc(r.ditta) + ')' : '— da assegnare —'}</option>${r.ditte.map(d => `<option ${d === c.ditta ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       <label class="lbl" for="mNote"><b>Note per l'ufficio</b></label><textarea id="mNote">${esc(c.note)}</textarea>
       <p class="sub">Per cambiare cliente, torrefazione o tipo di lavoro: annulla questo rapportino e fanne uno nuovo dall'app.</p>
@@ -873,6 +875,7 @@ document.addEventListener('click', async ev => {
     const campi = { lavoro: $('mLavoro').value, tempo: $('mTempo').value, pezzi: $('mPezzi').value, note: $('mNote').value, ditta: $('mDitta').value };
     if ($('mData') && $('mData').value) campi.data = $('mData').value;
     if ($('mLoc')) campi.loc = $('mLoc').value;
+    if ($('mFuori')) campi.fuori = $('mFuori').value;
     if ($('mNoChiam')) {
       const su = $('mNoChiam').checked;
       if (su && !C.rap.chiamTolta) {

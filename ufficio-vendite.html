@@ -18,6 +18,8 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.brochure{display:flex;flex-direction:column;gap:2px;margin:14px 0 4px;padding:14px 16px;border:2px solid var(--ink);border-radius:12px;font-weight:700;font-size:17px;text-decoration:none;color:var(--ink);background:var(--soft)}
+.brochure small{font-weight:400;font-size:13px;color:var(--mut)}
 </style></head><body>
 <style>
 header{background:var(--red);color:#fff;padding:22px 16px 18px}
@@ -162,6 +164,7 @@ function lista() {
 }
 function chips() {
   const marche = ['Tutte', ...new Set(P.map(p => p.marca))];
+  if (P.length) $('sub').textContent = marche.slice(1).join(' · ') + ' · prezzi di listino';
   $('marche').innerHTML = marche.map(m => `<button class="${m === marca ? 'on' : ''}" data-marca="${esc(m)}">${esc(m)}</button>`).join('');
   $('cats').innerHTML = catsDi().map(c => `<button class="${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
 }
@@ -206,6 +209,16 @@ function legaCosto(p) {
   if ($('acq')) $('acq').oninput = e => { AFF.acq = e.target.value.trim(); rifaiCosto(p); };
   if ($('cli')) $('cli').oninput = e => { AFF.cli = e.target.value.trim(); rifaiCosto(p); };
 }
+// Brochure (22/12): PDF pubblici dei costruttori nella cartella vendite-docs/ su GitHub. Chiave = marca|linea.
+const BROCHURE = {
+  'Faema|E61': { f: 'faema-e61.pdf', n: 'Brochure Faema E61', nota: 'del 2008: alcuni modelli o dettagli possono essere cambiati' },
+  'Faema|E71': { f: 'faema-e71-touch.pdf', n: 'Brochure Faema E71 / Touch' },
+  'Faema|X15': { f: 'faema-x15.pdf', n: 'Brochure Faema X15' },
+  'Faema|X30': { f: 'faema-x30.pdf', n: 'Brochure Faema X30', nota: 'del 2017' },
+  'Faema|XCompact': { f: 'faema-xcompact.pdf', n: 'Brochure Faema XCompact' }
+};
+const brochureHtml = p => { const b = BROCHURE[p.marca + '|' + p.linea]; return b ? `<a class="brochure" href="vendite-docs/${b.f}" target="_blank" rel="noopener">📄 ${esc(b.n)}${b.nota ? `<small>${esc(b.nota)}</small>` : ''}</a>` : ''; };
+
 function apri(id) {
   const p = P.find(x => String(x.id) === String(id)); if (!p) return;
   AFF = { id: p.id, acq: '', cli: '' };
@@ -216,6 +229,7 @@ function apri(id) {
     <div class="price"><b>${eur(p.prezzo)}</b><span style="color:var(--mut)">${p.marca === 'Faema' ? 'listino, IVA esclusa' : 'listino'}</span>
       <button class="eye" id="occhio" aria-pressed="false" aria-label="Mostra costo e margine">👁 Costo</button></div>
     ${costoHtml(p)}
+    ${brochureHtml(p)}
     ${(p.specs || []).length ? '<h3>Caratteristiche</h3>' + tab(p.specs) : '<div class="nota">Il listino ' + esc(p.marca) + ' non riporta dati tecnici per questo prodotto.</div>'}
     ${p.alim || M(p).install ? '<h3>Alimentazione e installazione</h3>' + tab([['Alimentazione', p.alim || '—']].concat(M(p).install ? [['Acqua', M(p).install]] : [])) : ''}
     ${(p.opt || []).length ? '<h3>Optional (montati in fabbrica)</h3>' + prezzi(p.opt) : ''}
