@@ -762,7 +762,7 @@ function vistaRap() {
   else if (r.stato === 'Inviata' || r.stato === 'Da correggere') stato = `<div class="avviso">La proforma è già stata <b>inviata${r.statoData ? ' il ' + esc(r.statoData) : ''}</b>: se correggi, andrà rimandata.</div>`;
   let h = ind + `<div class="card ${r.annullato ? 'rosso' : r.bloccato ? 'grigio' : 'blu'}"><div class="riga"><div><h2>N. ${esc(r.num)}</h2>
     <div class="sub">${esc(r.data)} · ${esc(r.torr)} · ${esc(r.ditta)}${r.tec ? ' · ' + esc(r.tec) : ''}</div></div>
-    <div style="text-align:right"><div class="num">${euro(r.tot)}</div><div class="sub">${r.officina ? 'officina' : 'chiamata ' + (typeof r.chiam === 'number' ? euro(r.chiam) : esc(r.chiam))} · manodopera ${euro(r.mano)} · ricambi ${euro(r.ric)}${r.daprez ? ` · <b style="color:var(--rosso)">${r.daprez} da prezzare</b>` : ''}</div></div></div>
+    <div style="text-align:right"><div class="num">${euro(r.tot)}</div><div class="sub">${r.officina ? 'officina' : r.chiamTolta ? '<b style="color:var(--rosso)">chiamata non addebitata</b>' : 'chiamata ' + (typeof r.chiam === 'number' ? euro(r.chiam) : esc(r.chiam))} · manodopera ${euro(r.mano)} · ricambi ${euro(r.ric)}${r.daprez ? ` · <b style="color:var(--rosso)">${r.daprez} da prezzare</b>` : ''}</div></div></div>
     <h3 style="font-size:24px;margin-top:10px">${esc(r.cliente || r.macchina)}</h3>${stato}</div>`;
   const c = r.campi;
   if (C.modifica) {
@@ -783,6 +783,12 @@ function vistaRap() {
       <div class="azioni" style="margin:-4px 0 14px"><button class="btn ok piccolo" data-a="salvaPrezziRap">Salva i prezzi</button></div>` : ''}
       ${r.officina ? '' : `<label class="lbl" for="mLoc"><b>Località</b></label><input type="text" id="mLoc" list="dlLocM" value="${esc(c.loc)}" autocomplete="off">
         <datalist id="dlLocM">${(D.localita || []).filter(l => l.t != null).map(l => `<option value="${esc(l.n)}">`).join('')}</datalist>`}
+      ${r.puoTogliereChiamata ? `<div class="form" style="margin:10px 0;${r.chiamTolta ? 'background:var(--rosso-soft)' : ''}">
+        <label style="display:flex;gap:10px;align-items:center;font-weight:700"><input type="checkbox" id="mNoChiam" ${r.chiamTolta ? 'checked' : ''} style="width:22px;height:22px"> Non addebitare la chiamata</label>
+        ${r.chiamTolta ? `<div class="sub" style="margin-top:6px">${esc(r.chiamTolta)}. Togli la spunta per addebitarla di nuovo.</div>`
+          : `<div id="mNoChiamBox" style="display:none;margin-top:8px"><label for="mNoChiamMotivo">Perché? <span class="sub">(es. intervento in garanzia, uscita concordata, stessa uscita di un altro rapportino)</span></label><input type="text" id="mNoChiamMotivo">
+          <div class="sub">La chiamata vale 0 € e nel PDF compare «chiamata non addebitata» in rosso.</div></div>`}
+      </div>` : ''}
       <label class="lbl" for="mDitta"><b>Ditta</b></label><select class="campo" id="mDitta"><option value="">${r.torr === D.segafredo ? '(automatica: ' + esc(r.ditta) + ')' : '— da assegnare —'}</option>${r.ditte.map(d => `<option ${d === c.ditta ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       <label class="lbl" for="mNote"><b>Note per l'ufficio</b></label><textarea id="mNote">${esc(c.note)}</textarea>
       <p class="sub">Per cambiare cliente, torrefazione o tipo di lavoro: annulla questo rapportino e fanne uno nuovo dall'app.</p>
@@ -867,6 +873,14 @@ document.addEventListener('click', async ev => {
     const campi = { lavoro: $('mLavoro').value, tempo: $('mTempo').value, pezzi: $('mPezzi').value, note: $('mNote').value, ditta: $('mDitta').value };
     if ($('mData') && $('mData').value) campi.data = $('mData').value;
     if ($('mLoc')) campi.loc = $('mLoc').value;
+    if ($('mNoChiam')) {
+      const su = $('mNoChiam').checked;
+      if (su && !C.rap.chiamTolta) {
+        const motivo = ($('mNoChiamMotivo') || {}).value || '';
+        if (!motivo.trim()) { toast('Scrivi perché la chiamata non va addebitata.', 'err'); const m = $('mNoChiamMotivo'); if (m) m.focus(); return; }
+        campi.chiamata = { togli: true, motivo };
+      } else if (!su && C.rap.chiamTolta) campi.chiamata = { rimetti: true };
+    }
     return salvaRap('uffModifica', [campi], 'Correzioni salvate');
   }
   if (a === 'pdfRap') {
@@ -1052,7 +1066,7 @@ document.addEventListener('click', async ev => {
     return fatto(await salva('uffSalvaIncasso', [g.occ[0].n, v], 'Importo salvato'));
   }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
+document.addEventListener('change', ev => { if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
 document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
