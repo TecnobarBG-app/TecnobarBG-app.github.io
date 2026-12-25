@@ -548,6 +548,37 @@ function contesto(occ, max) {
   return righe + (occ.length > (max || 4) ? `<div class="contesto">…e altri ${occ.length - (max || 4)}</div>` : '');
 }
 
+// 24/12: codice ricambio quando si mette il prezzo. Se lo si collega «Sempre», il nome del tecnico va in Pezzi abituali
+// e la prossima volta il prezzo arriva da solo dal Listino.
+function codDiverso(c) { const x = c && c.ris && c.ris[c.scelto]; return !!(x && c.attuale && c.attuale.cod && chiaveCod(c.attuale.cod) !== chiaveCod(x.cod)); }
+function codGia(c) { const x = c && c.ris && c.ris[c.scelto]; return !!(x && c.attuale && chiaveCod(c.attuale.cod) === chiaveCod(x.cod) && norm(c.attuale.forn) === norm(x.forn)); }
+function vCodiceRic(g, k, diversi) {
+  const c = V.cod && V.cod.key === g.key ? V.cod : null;
+  const nome = senzaQta(g.occ.length === 1 ? g.occ[0].pezzo : g.nome);
+  let h = `<div class="scelta"><div class="lbl">Codice del ricambio <span class="sub">(facoltativo: se lo colleghi al nome, la prossima volta il prezzo arriva da solo dal listino)</span></div>
+    <div class="euro"><input type="text" id="inCodRic" placeholder="es. 8F110C" autocomplete="off" value="${esc(c ? c.testo : '')}" style="text-transform:uppercase"><button class="btn sec" data-a="cercaCod" data-k="${k}">Cerca</button></div>`;
+  if (c && c.ris) {
+    if (!c.ris.length) h += `<div class="avviso">Nessun codice «${esc(c.testo)}» nel Listino. Controlla com'è scritto, o se il fornitore è nel Listino.</div>`;
+    else {
+      h += `<div class="azioni" style="flex-direction:column;align-items:stretch">${c.ris.map((x, i) => `<button class="btn ${c.scelto === i ? 'ok' : 'sec'} piccolo" style="text-align:left" data-a="codSel" data-k="${k}" data-v="${i}">${c.scelto === i ? '✓ ' : ''}<b>${esc(x.cod)}</b> · ${esc(x.forn)} · ${esc(x.desc)} · ${x.pub != null ? euro(x.pub) + ' al pubblico' : 'senza prezzo'}</button>`).join('')}</div>`;
+      const x = c.ris[c.scelto];
+      if (x) {
+        if (x.pub != null) h += `<div class="azioni"><button class="btn ok" data-a="prezzoCod" data-k="${k}">✓ Usa ${euro(x.pub)}${diversi ? ' cad.' : ''} e salva</button></div>`;
+        if (codGia(c)) h += `<p class="sub">«${esc(nome)}» è già collegato a questo codice.</p>`;
+        else {
+          if (codDiverso(c)) h += `<div class="avviso">Attenzione: «${esc(nome)}» oggi è collegato a <b>${esc(c.attuale.cod)}</b> (${esc(c.attuale.forn)}${c.attuale.desc ? ' – ' + esc(c.attuale.desc) : ''}).</div>`;
+          h += `<p style="margin:12px 0 6px"><b>Collego «${esc(nome)}» a ${esc(x.cod)}?</b></p>${c.generico ? `<p class="sub" style="margin-top:0">«${esc(nome)}» è un nome generico: scegli «Sempre» solo se con questo nome i tecnici intendono sempre questo pezzo.</p>` : ''}
+          <div class="azioni"><button class="btn ${c.sempre === true ? 'ok' : 'sec'} piccolo" data-a="codSempre" data-k="${k}" data-v="1">${c.sempre === true ? '✓ ' : ''}${codDiverso(c) ? 'Sì, sostituisci (sempre)' : 'Sempre'}</button>
+          <button class="btn ${c.sempre === false ? 'ok' : 'sec'} piccolo" data-a="codSempre" data-k="${k}" data-v="0">${c.sempre === false ? '✓ ' : ''}Solo per questo rapportino</button></div>`;
+        }
+      }
+    }
+  }
+  return h + `</div>`;
+}
+function codDefault(c) { c.sempre = c.scelto >= 0 && !c.generico && !codDiverso(c) ? true : null; }
+function tieniPrezzo() { if (V.cod && $('inPrezzo')) V.cod.prezzoTmp = $('inPrezzo').value; }
+
 function domanda(g) {
   const k = esc(g.key);
   if (g.t === 'prezzo') {
@@ -564,8 +595,9 @@ function domanda(g) {
         <small>${g.fonte === 'listino' ? 'dal listino' + (g.info ? ': ' + esc(g.info) : '') : g.fonte === 'testo' ? esc(g.info) + ' – confermalo' : 'ultimo prezzo ' + esc(g.info)}</small></button></div>`;
     }
     h += `<div class="scelta"><div class="lbl">${g.su != null ? 'Oppure scrivo io' : 'Scrivi il prezzo'}${diversi ? ' (per 1 pezzo)' : ''}</div>
-      <div class="euro"><input type="text" inputmode="decimal" id="inPrezzo" placeholder="0,00" autocomplete="off"><span>€</span>
+      <div class="euro"><input type="text" inputmode="decimal" id="inPrezzo" placeholder="0,00" autocomplete="off" value="${esc(V.cod && V.cod.key === g.key ? V.cod.prezzoTmp || '' : '')}"><span>€</span>
       <button class="btn" data-a="prezzoScritto" data-k="${k}">Salva</button></div></div>
+      ${vCodiceRic(g, k, diversi)}
       <div class="azioni"><button class="btn sec piccolo" data-a="garanzia" data-k="${k}">In garanzia / non si paga (0 €)</button>
       ${g.occ.length > 1 ? `<button class="link" data-a="dividi" data-k="${k}">Prezzi diversi? Uno alla volta</button>` : ''}
       <button class="link" data-a="rinomina" data-k="${k}">Cambia il nome del pezzo</button></div>`;
@@ -772,14 +804,15 @@ function vistaRap() {
         ? `<div class="lbl"><b>Data dell'intervento</b>: ${esc(r.data)}</div><div class="sub" style="margin:-4px 0 10px">Non si può più cambiare: la proforma è già stata mandata.</div>`
         : `<label class="lbl" for="mData"><b>Data dell'intervento</b></label>
       <input type="date" class="campo" id="mData" value="${esc(dIso)}" min="${annoR}-01-01" max="${annoR}-12-31" style="max-width:220px">
-      <div class="sub" style="margin:-4px 0 10px">Solo finché la proforma non è stata mandata, e dentro il ${annoR} (il numero ${esc(r.num)} non cambia).${r.torr === D.segafredo ? ' Segafredo: dal 26 va nel mese dopo.' : ''} Se cambia mese, il rapportino passa alla proforma di quel mese.</div>`}
+      <div class="sub" style="margin:-4px 0 10px">Solo finché la proforma non è stata mandata, e dentro il ${annoR} (il numero ${esc(r.num)} non cambia).${r.torr === D.segafredo ? ' Segafredo: dal 26 va nel mese dopo (a dicembre dal 22).' : ''} Se cambia mese, il rapportino passa alla proforma di quel mese.</div>`}
       <label class="lbl" for="mLavoro"><b>Lavoro svolto</b></label><textarea id="mLavoro">${esc(c.lavoro)}</textarea>
       <label class="lbl" for="mTempo"><b>${r.officina ? 'Ore di lavoro' : 'Tempo di lavoro'}</b></label>
       <select class="campo" id="mTempo">${(r.tempi.indexOf(c.tempo) < 0 && c.tempo ? [c.tempo] : []).concat(r.tempi).map(t => `<option ${t === c.tempo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <label class="lbl" for="mPezzi"><b>Pezzi sostituiti</b> <span class="sub">(uno per riga; i prezzi già scritti restano ai pezzi che non cambi)</span></label><textarea id="mPezzi">${esc(c.pezzi)}</textarea>
       ${(r.prezzi || []).length && r.idPrezzi ? `<label class="lbl"><b>Prezzi dei pezzi</b> <span class="sub">(prezzo di <b>1 pezzo</b>, come in «Sistema»: il totale per la quantità lo calcola il registro; vuoto = da prezzare)</span></label>
       <table class="tab-prezzi">${r.prezzi.map(x => { const q = qtaPezzo(x.pezzo); const u = x.prezzo === null ? '' : String(Math.round(x.prezzo / q * 100) / 100).replace('.', ',');
-        return `<tr><td>${esc(x.pezzo)}${q > 1 ? `<div class="sub">${x.prezzo === null ? '' : 'totale ' + euro(x.prezzo) + ' per ' + q}</div>` : ''}</td><td class="e">${q > 1 ? '<span class="sub">cad. </span>' : ''}<input type="text" inputmode="decimal" class="mPrezzo" data-pos="${x.pos}" data-q="${q}" data-prima="${x.prezzo === null ? '' : x.prezzo}" value="${u}" style="width:120px;min-width:120px;text-align:right;font-size:17px;padding:8px 10px" placeholder="da prezzare"> €</td></tr>`; }).join('')}</table>
+        return `<tr><td>${esc(x.pezzo)}${q > 1 ? `<div class="sub">${x.prezzo === null ? '' : 'totale ' + euro(x.prezzo) + ' per ' + q}</div>` : ''}</td><td class="e">${q > 1 ? '<span class="sub">cad. </span>' : ''}<input type="text" inputmode="decimal" class="mPrezzo" data-pos="${x.pos}" data-q="${q}" data-prima="${x.prezzo === null ? '' : x.prezzo}" value="${u}" style="width:120px;min-width:120px;text-align:right;font-size:17px;padding:8px 10px" placeholder="da prezzare"> €</td><td><input type="text" class="mCod" data-pezzo="${esc(senzaQta(x.pezzo))}" placeholder="codice (facolt.)" style="width:130px;min-width:110px;font-size:15px;padding:8px;text-transform:uppercase" autocomplete="off"></td></tr>`; }).join('')}</table>
+      <div class="sub" style="margin:-6px 0 8px">Codice: se lo scrivi, collego il nome del pezzo a quel codice del Listino (non per i nomi generici di una parola: quelli da «Sistema»).</div>
       <div class="azioni" style="margin:-4px 0 14px"><button class="btn ok piccolo" data-a="salvaPrezziRap">Salva i prezzi</button></div>` : ''}
       ${r.officina ? '' : `<label class="lbl" for="mLoc"><b>Località</b></label><input type="text" id="mLoc" list="dlLocM" value="${esc(c.loc)}" autocomplete="off">
         <datalist id="dlLocM">${(D.localita || []).filter(l => l.t != null).map(l => `<option value="${esc(l.n)}">`).join('')}</datalist>`}
@@ -843,6 +876,12 @@ async function salvaRap(fn, args, msg) {
 
 /* ================= AZIONI ================= */
 function gruppoDa(k) { return gruppi(V.wiz && V.wiz.pf).find(g => g.key === k); }
+function avvisoCodici(rep) {
+  const t = [];
+  if (rep.fatti.length) t.push('Collegati: ' + rep.fatti.join('; '));
+  if (rep.saltati.length) t.push('Non collegati: ' + rep.saltati.join('; '));
+  if (rep.saltati.length) alert(t.join('\n\n')); else toast(t.join(' '), 'ok');
+}
 function fatto(ok) { if (ok && V.wiz) { V.wiz.fatti++; render(); } }
 
 document.addEventListener('click', async ev => {
@@ -912,14 +951,24 @@ document.addEventListener('click', async ev => {
       if (el.dataset.prima !== '' && Math.abs(Number(el.dataset.prima) - tot) < 0.005) continue;   // non cambiato
       righe.push({ id: C.rap.idPrezzi, pos: Number(el.dataset.pos), prezzo: tot });
     }
-    if (!righe.length) return toast('Nessun prezzo cambiato', 'err');
+    const codici = [...document.querySelectorAll('.mCod')].map(el => ({ nome: el.dataset.pezzo, cod: el.value.trim() })).filter(x => x.cod);
+    if (!righe.length && !codici.length) return toast('Nessun prezzo cambiato', 'err');
+    if (!righe.length) {   // solo codici
+      V.busy = true; $('busy').classList.add('on');
+      try { const rep = await run('uffCollegaCodici', K, D.mese, codici); avvisoCodici(rep); C.sporco = true; }
+      catch (e) { toast(errMsg(e), 'err'); }
+      finally { V.busy = false; $('busy').classList.remove('on'); render(); }
+      return;
+    }
     if ((C.rap.stato === 'Inviata' || C.rap.stato === 'Da correggere') && !confirm('La proforma è già stata inviata: dopo la correzione andrà rimandata. Salvo?')) return;
     if (V.busy) return;
     V.busy = true; $('busy').classList.add('on');
     try {
       await run('uffSalvaPrezzi', K, D.mese, righe, 'corretto da Cerca rapportino');
+      const rep = codici.length ? await run('uffCollegaCodici', K, D.mese, codici) : null;
       C.rap = await run('uffRapportino', K, C.rap.n); C.sporco = true;
       toast(righe.length === 1 ? 'Prezzo salvato' : righe.length + ' prezzi salvati', 'ok');
+      if (rep) avvisoCodici(rep);
     } catch (e) { toast(errMsg(e), 'err'); }
     finally { V.busy = false; $('busy').classList.remove('on'); render(); }
     return;
@@ -1029,12 +1078,34 @@ document.addEventListener('click', async ev => {
     finally { V.busy = false; $('busy').classList.remove('on'); V.rinomina = null; }
     return caricaMese(D.mese);
   }
-  if (a === 'prezzo' || a === 'prezzoScritto' || a === 'garanzia') {
-    const u = a === 'garanzia' ? 0 : a === 'prezzo' ? Number(b.dataset.v) : leggiEuro($('inPrezzo').value);
+  if (a === 'cercaCod') {
+    const testo = ($('inCodRic').value || '').trim();
+    if (!testo) return toast('Scrivi il codice del ricambio', 'err');
+    const prezzoTmp = $('inPrezzo') ? $('inPrezzo').value : '';
+    V.busy = true; $('busy').classList.add('on');
+    try {
+      const r = await run('uffCercaCodice', K, D.mese, testo, senzaQta(g.occ.length === 1 ? g.occ[0].pezzo : g.nome));
+      V.cod = Object.assign({ key: g.key, testo, prezzoTmp }, r, { scelto: r.ris.length === 1 ? 0 : -1 });
+      codDefault(V.cod);
+    } catch (e) { toast(errMsg(e), 'err'); }
+    finally { V.busy = false; $('busy').classList.remove('on'); render(); }
+    return;
+  }
+  if (a === 'codSel') { tieniPrezzo(); V.cod.scelto = Number(b.dataset.v); codDefault(V.cod); return render(); }
+  if (a === 'codSempre') { tieniPrezzo(); V.cod.sempre = b.dataset.v === '1'; return render(); }
+  if (a === 'prezzo' || a === 'prezzoScritto' || a === 'garanzia' || a === 'prezzoCod') {
+    const c = V.cod && V.cod.key === g.key && V.cod.ris ? V.cod : null, x = c ? c.ris[c.scelto] : null;
+    const u = a === 'garanzia' ? 0 : a === 'prezzo' ? Number(b.dataset.v) : a === 'prezzoCod' ? Number(x && x.pub) : leggiEuro($('inPrezzo').value);
     if (!(u >= 0) || isNaN(u)) return toast('Scrivi un prezzo (es. 12,50)', 'err');
+    if (x && !codGia(c) && c.sempre === null) return toast('Codice ' + x.cod + ': scegli «Sempre» o «Solo per questo rapportino»', 'err');
     if (u > 2000 && !confirm(`Prezzo di ${euro(u)}: è giusto?`)) return;
     const righe = g.occ.map(o => ({ id: o.id, pos: o.pos, prezzo: Math.round(u * o.q * 100) / 100 }));
-    return fatto(await salva('uffSalvaPrezzi', [righe, a === 'garanzia' ? 'Garanzia / non si paga' : ''], 'Prezzo salvato'));
+    const nota = a === 'garanzia' ? 'Garanzia / non si paga' : x ? `Cod. ${x.cod} (${x.forn})` : '';
+    const ok = await salva('uffSalvaPrezzi', [righe, nota], 'Prezzo salvato');
+    if (ok && x && c.sempre === true && !codGia(c))
+      await salva('uffCollegaCodice', [senzaQta(g.occ.length === 1 ? g.occ[0].pezzo : g.nome), x.cod, x.forn, codDiverso(c)], 'Codice collegato: la prossima volta il prezzo arriva dal listino');
+    if (ok) V.cod = null;
+    return fatto(ok);
   }
   if (a === 'codice') {
     const c = $('inCodice').value.replace(/\s/g, '').replace(/^ci/i, '');
@@ -1074,6 +1145,8 @@ document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxT
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
   if (ev.target.id === 'cTesto') { ev.preventDefault(); cerca(); return; }
+  if (ev.target.id === 'inCodRic') { ev.preventDefault(); const c = document.querySelector('[data-a="cercaCod"]'); if (c) c.click(); return; }
+  if (ev.target.classList.contains('mCod')) { ev.preventDefault(); return; }
   const btn = ev.target.closest('.scelta, .form') && ev.target.closest('.scelta, .form').querySelector('.btn[data-a]:not(.sec)');
   if (btn) { ev.preventDefault(); btn.click(); }
 });
