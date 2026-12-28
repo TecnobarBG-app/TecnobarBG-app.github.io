@@ -718,9 +718,12 @@ function vicine(nome) {
 
 /* ================= CERCA E CORREGGI UN RAPPORTINO ================= */
 const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ''} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
-  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button></div>`;
+  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
 
 /* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
+// 28/12: SOSPESA. Essse sta rifacendo il portale: la scheda resta pronta nel codice ma non si vede.
+// Per riaccenderla (quando il portale nuovo è attivo e sappiamo i suoi campi): mettere true.
+const ESSSE_ATTIVO = false;
 let E = { mese: '', dati: null, carico: false, err: '', aperta: null };
 async function caricaEssse() {
   E.carico = true; E.err = ''; render();
