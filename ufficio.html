@@ -407,7 +407,7 @@ function cardPf(g) {
     }
   }
   if (!g.privati && !g.vuota && ['Inviata', 'Confermata', 'Fatturata', 'Documenti inviati', 'Caricata sul portale'].indexOf(g.stato) < 0 && (g.altreDitte || []).length)
-    az.push(`<button class="link" data-a="form" data-pf="${esc(nomeG)}" data-az="ditta">Fattura con un'altra ditta</button>`);
+    az.push(`<button class="btn sec piccolo" data-a="form" data-pf="${esc(nomeG)}" data-az="ditta">Fattura con un'altra ditta</button>`);
   az.push(`<button class="link" data-a="dettagli" data-pf="${esc(nomeG)}">${V.aperti[nomeG] ? 'Nascondi' : 'Vedi'} interventi</button>`);
   if (g.stato) az.push(`<button class="link" data-a="form" data-pf="${esc(nomeG)}" data-az="riapri">Riapri</button>`);
   h += `<div class="azioni">${az.join('')}</div>`;
