@@ -128,6 +128,13 @@ textarea { min-height: 90px; resize: vertical; }
 #busy.on { display: flex; }
 .piede { color: var(--muted); font-size: 14px; margin-top: 24px; }
 @media (max-width: 520px) { header h1 { font-size: 28px; } .domanda h2 { font-size: 25px; } .cosa { font-size: 22px; } .num { font-size: 19px; } }
+/* Essse (28/12) */
+.ess-h{display:flex;justify-content:space-between;gap:12px;width:100%;padding:14px 16px;background:none;border:0;text-align:left;font-size:17px;cursor:pointer;color:inherit;flex-wrap:wrap}
+.ess-t{margin:18px 0 6px;font-size:16px;text-transform:uppercase;letter-spacing:.04em;color:#555}
+.ess-r{display:grid;grid-template-columns:170px 1fr 90px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eee}
+.ess-l{color:#555;font-size:15px}.ess-v{font-size:17px;word-break:break-word}.ess-v.lungo{white-space:pre-wrap}
+.ess-c{min-height:38px}
+@media(max-width:600px){.ess-r{grid-template-columns:1fr 80px}.ess-l{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -710,8 +717,59 @@ function vicine(nome) {
 }
 
 /* ================= CERCA E CORREGGI UN RAPPORTINO ================= */
-const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ''} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
-  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}</div>`;
+const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ''} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
+  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button></div>`;
+
+/* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
+let E = { mese: '', dati: null, carico: false, err: '', aperta: null };
+async function caricaEssse() {
+  E.carico = true; E.err = ''; render();
+  try { E.dati = await run('uffSchedeEssse', K, E.mese); } catch (e) { E.err = errMsg(e); }
+  E.carico = false; render();
+}
+const numIt = x => x == null ? '' : Number(x).toFixed(2).replace('.', ',');
+// una riga: etichetta, valore, tasto «copia»
+const rigaCopia = (lab, val, lungo) => `<div class="ess-r"><div class="ess-l">${esc(lab)}</div><div class="ess-v${lungo ? ' lungo' : ''}">${val === '' || val == null ? '<span class="sub">—</span>' : esc(String(val))}</div>${val === '' || val == null ? '<span></span>' : `<button class="btn sec piccolo ess-c" data-a="copia" data-t="${esc(String(val))}">Copia</button>`}</div>`;
+function vistaEssse() {
+  if (!E.mese) E.mese = D.mese;
+  let h = schede('essse') + `<div class="mesebar"><button class="btn sec freccia" data-a="essMese" data-d="-1" aria-label="Mese prima">‹</button>
+    <b style="font-size:20px;min-width:170px;text-align:center">${esc(nomeMese(E.mese))}</b><button class="btn sec freccia" data-a="essMese" data-d="1" aria-label="Mese dopo">›</button></div>
+    <p class="sub">Per ogni rapportino Essse i dati nell'ordine del portale: tocca «Copia» e incolla nel campo. Prezzi IVA esclusa. Quando hai finito, segna «Riportato sul portale».</p>`;
+  if (E.carico) return h + `<div class="card"><p>Carico i rapportini Essse…</p></div>`;
+  if (E.err) return h + `<div class="card rosso"><p>${esc(E.err)}</p><button class="btn sec piccolo" data-a="essCarica">Riprova</button></div>`;
+  if (!E.dati || E.dati.mese !== E.mese) { setTimeout(caricaEssse, 0); return h + `<div class="card"><p>Carico i rapportini Essse…</p></div>`; }
+  const L = E.dati.lista;
+  if (!L.length) return h + `<div class="card"><p>Nessun rapportino Essse in ${esc(nomeMese(E.mese))}.</p></div>`;
+  const fatti = L.filter(x => x.riportato).length;
+  h += `<p><b>${L.length}</b> rapportini · <b>${fatti}</b> già riportati · <b>${L.length - fatti}</b> da riportare</p>`;
+  L.forEach(x => {
+    const ap = E.aperta === x.num;
+    h += `<div class="card ${x.riportato ? 'verde' : ''}" style="padding:0">
+      <button class="ess-h" data-a="essApri" data-v="${esc(x.num)}"><span><b>N. ${esc(x.num)}</b> · ${esc(x.data)} · <b>${esc(x.cliente || '(cliente non scritto)')}</b>${x.officina ? ' · officina' : ''} · ${esc(x.tec)}</span>
+      <span>${x.riportato ? `✓ riportato il ${esc(x.riportato.il)}` : x.daprez ? '<span style="color:#b42318">pezzi da prezzare</span>' : 'da riportare'} ${ap ? '▲' : '▼'}</span></button>`;
+    if (ap) {
+      h += `<div style="padding:4px 16px 16px"><h3 class="ess-t">Dati generali</h3>
+        ${rigaCopia('Cliente', x.cliente)}${rigaCopia('Codice cliente', x.codice)}${rigaCopia('Indirizzo', x.via)}${rigaCopia('Località', x.loc)}
+        ${rigaCopia('Data intervento', x.data)}${rigaCopia('Tecnico', x.tec)}${rigaCopia('N. rapportino', x.num)}${rigaCopia('Tipo intervento', x.tipoInt)}${rigaCopia('Firma', x.firma)}
+        <h3 class="ess-t">Macchina</h3>${x.macchine.length ? x.macchine.map((m, i) => (x.macchine.length > 1 ? `<div class="sub" style="margin-top:6px">Macchina ${i + 1}</div>` : '') + rigaCopia('Tipo', m.tipo) + rigaCopia('Marca e modello', m.marca) + rigaCopia('Matricola', m.matr)).join('') : '<p class="sub">Nessuna macchina indicata nel rapportino.</p>'}
+        <h3 class="ess-t">Lavoro svolto</h3>${rigaCopia('Lavoro svolto', x.lavoro, true)}${rigaCopia('Tempo', x.tempo)}${rigaCopia('Ore addebitate', x.ore ? numIt(x.ore) : '')}${x.note ? rigaCopia('Note', x.note, true) : ''}
+        <h3 class="ess-t">Servizi</h3>${rigaCopia('Chiamata €', x.chiam == null ? '' : numIt(x.chiam))}${rigaCopia('Manodopera €', numIt(x.mano))}
+        ${x.pezzi.length ? x.pezzi.map(p => `<div class="sub" style="margin-top:8px">Pezzo</div>${rigaCopia('Descrizione', p.nome)}${rigaCopia('Quantità', p.q)}${rigaCopia('Prezzo unitario €', p.unit == null ? '' : numIt(p.unit))}${rigaCopia('Totale riga €', p.tot == null ? '' : numIt(p.tot))}`).join('') : '<p class="sub">Nessun pezzo.</p>'}
+        ${rigaCopia('Totale ricambi €', numIt(x.ric))}${rigaCopia('Totale rapportino €', numIt(x.tot))}
+        <div class="azioni" style="margin-top:14px">${x.riportato
+          ? `<span>✓ Riportato il ${esc(x.riportato.il)}${x.riportato.chi ? ' da ' + esc(x.riportato.chi) : ''}</span><button class="link" data-a="essRip" data-v="${esc(x.num)}" data-si="0">Togli la spunta</button>`
+          : `<button class="btn ok" data-a="essRip" data-v="${esc(x.num)}" data-si="1">✓ Riportato sul portale</button>`}
+          <button class="link" data-a="apri" data-n="${x.n}">Apri il rapportino</button></div></div>`;
+    }
+    h += `</div>`;
+  });
+  return h;
+}
+async function copiaTesto(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (x) { } ta.remove(); }
+  toast('Copiato: ' + (t.length > 40 ? t.slice(0, 40) + '…' : t), 'ok');
+}
 /* ================= CRUSCOTTO ================= */
 // Si carica solo aprendo la scheda (una lettura del registro), poi tutto si calcola qui: cambiare mese o filtro è immediato.
 let Q = { dati: null, carico: false, err: '', mese: '', filtro: null, per: 'torr' };
@@ -939,6 +997,21 @@ document.addEventListener('click', async ev => {
   if (a === 'vaiCerca') { V.vista = 'cerca'; C.q.mese = meseOggi(); C.q.anno = ''; render(); cerca(); return; }
   if (a === 'tuttiMesi') { if ($('cMese')) $('cMese').value = ''; C.q.mese = ''; return cerca(); }
   if (a === 'ricarica') { document.body.style.opacity = '.5'; try { location.reload(); } catch (e) { location.href = location.href; } return; }
+  if (a === 'vaiEssse') { V.vista = 'essse'; return render(); }
+  if (a === 'essMese') { E.mese = spostaMese(E.mese || D.mese, Number(b.dataset.d)); E.aperta = null; return render(); }
+  if (a === 'essCarica') return caricaEssse();
+  if (a === 'essApri') { E.aperta = E.aperta === b.dataset.v ? null : b.dataset.v; return render(); }
+  if (a === 'copia') return copiaTesto(b.dataset.t || '');
+  if (a === 'essRip') {
+    V.busy = true; $('busy').classList.add('on');
+    try {
+      const r = await run('uffEssseRiportato', K, b.dataset.v, b.dataset.si === '1');
+      const x = E.dati && E.dati.lista.find(y => y.num === r.num); if (x) x.riportato = r.riportato;
+      if (r.riportato) { const L = E.dati.lista, i = L.findIndex(y => y.num === r.num), dopo = L.slice(i + 1).concat(L.slice(0, i)).find(y => !y.riportato); E.aperta = dopo ? dopo.num : null; }
+    } catch (e) { toast(errMsg(e), 'err'); }
+    finally { V.busy = false; $('busy').classList.remove('on'); render(); }
+    return;
+  }
   if (a === 'vaiCrusc') { V.vista = 'crusc'; render(); if (!Q.dati && !Q.carico) caricaCrusc(); return; }
   if (a === 'crAggiorna') return caricaCrusc();
   if (a === 'crMese') { Q.mese = spostaMese(Q.mese, Number(b.dataset.d)); return render(); }
@@ -947,8 +1020,8 @@ document.addEventListener('click', async ev => {
   if (a === 'crFiltro') { Q.filtro = Q.filtro && Q.filtro.t === b.dataset.t && Q.filtro.v === b.dataset.v ? null : { t: b.dataset.t, v: b.dataset.v }; return render(); }
   if (a === 'crTogli') { Q.filtro = null; return render(); }
   if (a === 'cerca') return cerca();
-  if (a === 'apri') { ev.stopPropagation(); return apri(b.dataset.n, V.vista === 'mese' ? 'mese' : 'cerca'); }
-  if (a === 'indietro') { V.vista = C.da === 'mese' ? 'mese' : 'cerca'; if (C.sporco) { C.sporco = false; if (V.vista === 'mese') return caricaMese(D.mese); return cerca(); } return render(); }
+  if (a === 'apri') { ev.stopPropagation(); return apri(b.dataset.n, V.vista === 'mese' || V.vista === 'essse' ? V.vista : 'cerca'); }
+  if (a === 'indietro') { V.vista = C.da === 'essse' ? 'essse' : C.da === 'mese' ? 'mese' : 'cerca'; if (C.sporco) { C.sporco = false; if (V.vista === 'mese') return caricaMese(D.mese); return cerca(); } return render(); }
   if (a === 'modifica') { C.modifica = true; return render(); }
   if (a === 'annullaMod') { C.modifica = false; return render(); }
   if (a === 'chiediAnnulla') { C.annulla = true; render(); const m = $('mMotivo'); if (m) m.focus(); return; }
@@ -1229,7 +1302,7 @@ function render() {
   if (!D) return;
   let html;
   try {
-    html = V.vista === 'wiz' ? vistaWiz() : V.vista === 'cerca' ? vistaCerca() : V.vista === 'crusc' ? vistaCruscotto() : V.vista === 'rap' ? vistaRap() : vistaMese();
+    html = V.vista === 'wiz' ? vistaWiz() : V.vista === 'cerca' ? vistaCerca() : V.vista === 'crusc' ? vistaCruscotto() : V.vista === 'essse' ? vistaEssse() : V.vista === 'rap' ? vistaRap() : vistaMese();
   } catch (e) {   // 14/12: mai pagina vuota, si vede l'errore e si torna indietro
     console.error(e);
     if (V.vista === 'crusc') Q.mese = (Q.dati && Q.dati.oggi) || Q.mese;
