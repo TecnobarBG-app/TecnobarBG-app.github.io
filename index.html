@@ -2284,7 +2284,7 @@ const erroreRete = e => errMsg(e) !== 'CODICE_ERRATO';
 window.addEventListener('offline', () => { if (UI.phase === 'pronto' && !UI.firma && !_cam) render(); });
 window.addEventListener('online', () => {
   if (!AUTH || !AUTH.pin || UI.phase !== 'pronto') return;
-  if (UI.offline) run('appDati', AUTH.pin).then(d => { D = d; UI.offline = false; IDB.set('dati', d); if (!UI.firma && !_cam) render(); }).catch(() => { });
+  if (UI.offline) run('appDati', AUTH.pin).then(d => { D = d; UI.offline = false; IDB.set('dati', Object.assign({}, d, { _salvati: Date.now() })); if (!UI.firma && !_cam) render(); }).catch(() => { });
   if (S.mode) caricaFotoInAttesa().then(() => { if (!UI.firma && !_cam) render(); });
   else if (!UI.firma && !_cam) render();
 });
@@ -2440,7 +2440,7 @@ async function invia() {
     S.esito = es; S.screen = 'conferma'; S.savedAt = '';
     if (wa) apriWA(wa.uid);
     render();
-    run('appDati', AUTH.pin).then(d => { D = d; UI.offline = false; IDB.set('dati', d); }).catch(() => { });   // aggiorna clienti e pezzi in sottofondo
+    run('appDati', AUTH.pin).then(d => { D = d; UI.offline = false; IDB.set('dati', Object.assign({}, d, { _salvati: Date.now() })); }).catch(() => { });   // aggiorna clienti e pezzi in sottofondo
   } catch (e) {
     UI.sending = false; render();
     if (errMsg(e) === 'CODICE_ERRATO') { store.del(K_AUTH); AUTH = null; UI.phase = 'pin'; UI.err = 'Il codice d\'accesso è cambiato: inseriscilo di nuovo. Il rapportino resta salvato.'; render(); return; }
@@ -2476,12 +2476,20 @@ function avvia() {
     // dati dell'ultima volta (senza connessione): la data è quella del telefono
     const usaCache = () => { if (fatto) return; fatto = true; pronto(Object.assign({}, cache, { oggi: oggiTelefono() }), true); };
     const rete = run('appDati', AUTH.pin);
+    // 28/12: i dati dal registro ci mettono ~10 secondi. Se sul telefono ci sono quelli di meno di 3 giorni fa,
+    // l'app si apre SUBITO con quelli e si aggiorna da sola appena arrivano i nuovi (clienti, pezzi, macchine).
+    const fresca = cache && cache._salvati && Date.now() - cache._salvati < 3 * 86400000;
+    if (fresca) { fatto = true; pronto(Object.assign({}, cache, { oggi: oggiTelefono() }), false); }
     // con poco segnale non aspetto 90 secondi: dopo 12 secondi apro con i dati salvati
-    const tmo = cache ? setTimeout(usaCache, 12000) : null;
+    const tmo = cache && !fresca ? setTimeout(usaCache, 12000) : null;
     rete.then(d => {
-      clearTimeout(tmo); IDB.set('dati', d);
+      clearTimeout(tmo); IDB.set('dati', Object.assign({}, d, { _salvati: Date.now() }));
       if (!fatto) { fatto = true; pronto(d, false); }
-      else { D = d; UI.offline = false; if (!UI.firma && !_cam) render(); }   // arrivati dopo: aggiorno in silenzio
+      else {   // arrivati dopo: aggiorno in silenzio (se sta scrivendo in un campo, il disegno nuovo aspetta il prossimo tocco)
+        D = d; UI.offline = false;
+        const scrive = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+        if (!UI.firma && !_cam && !scrive) render();
+      }
       setTimeout(controllaPromemoriaFurgone, 800);
     }).catch(e => {
       clearTimeout(tmo);

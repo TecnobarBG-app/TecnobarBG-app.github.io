@@ -224,6 +224,30 @@ async function salva(fn, args, msg) {
   } catch (e) { toast(errMsg(e), 'err'); return false; }
   finally { V.busy = false; $('busy').classList.remove('on'); render(); }
 }
+// 28/12: salvataggio veloce. Il server salva e basta (~3 s invece di ~10); la pagina toglie da sola il pezzo
+// dalle cose da sistemare e ricarica il mese in sottofondo quando si torna al mese.
+async function salvaVeloce(fn, args, msg, applica) {
+  if (V.busy) return false;
+  if (V.vecchio) { alert('Non ho salvato: sto ancora aggiornando i dati dal registro (pagina aperta con i dati salvati sul computer).\nAspetta qualche secondo che sparisca la striscia gialla in alto e riprova. Se non sparisce, ricarica la pagina.'); return false; }
+  V.busy = true; $('busy').classList.add('on'); V.gen = (V.gen || 0) + 1;
+  try {
+    await run(fn, K, D.mese, ...args, true);
+    if (applica) applica();
+    V.daAggiornare = true;
+    if (msg) toast(msg, 'ok');
+    return true;
+  } catch (e) { toast(errMsg(e), 'err'); return false; }
+  finally { V.busy = false; $('busy').classList.remove('on'); render(); }
+}
+// ricarica il mese senza bloccare la pagina; se intanto si salva qualcos'altro, il risultato vecchio si butta
+async function aggiornaInSottofondo() {
+  if (!V.daAggiornare || !D) return;
+  const gen = V.gen, mese = D.mese;
+  try {
+    const r = await run('uffDati', K, mese);
+    if (r && gen === V.gen && D && D.mese === mese && !V.busy) { D = r; V.daAggiornare = false; if (mese === meseOggi()) salvaCache(r); if (V.vista !== 'wiz') render(); }
+  } catch (e) { /* riprova alla prossima occasione */ }
+}
 async function caricaMese(m) {
   // prima apertura: si mostra subito l'ultimo mese salvato su questo computer, poi si aggiorna
   if (!D && !m) { const c = leggiCache(); if (c && c.d.mese === meseOggi()) { D = c.d; V.vecchio = c.t; render(); } }
@@ -996,7 +1020,7 @@ document.addEventListener('click', async ev => {
   if (a === 'confAnnulla') { const m = $('mMotivo').value.trim(); if (!m) return toast('Scrivi perché lo annulli', 'err'); return salvaRap('uffAnnulla', [m, false], 'Rapportino annullato'); }
   if (a === 'riattiva') return salvaRap('uffAnnulla', ['', true], 'Rapportino riattivato');
   if (a === 'wiz') { V.vista = 'wiz'; V.wiz = { pf: b.dataset.pf || null, salta: [], fatti: 0 }; V.dividi = {}; window.scrollTo(0, 0); return render(); }
-  if (a === 'esciWiz') { V.vista = 'mese'; V.wiz = null; return render(); }
+  if (a === 'esciWiz') { V.vista = 'mese'; V.wiz = null; render(); if (V.daAggiornare) aggiornaInSottofondo(); return; }
   if (a === 'rivedi') { V.wiz.salta = []; return render(); }
   if (a === 'salta') { V.wiz.salta.push(k); return render(); }
   if (a === 'dividi') { V.dividi[k] = true; return render(); }
@@ -1150,9 +1174,10 @@ document.addEventListener('click', async ev => {
     if (u > 2000 && !confirm(`Prezzo di ${euro(u)}: è giusto?`)) return;
     const righe = g.occ.map(o => ({ id: o.id, pos: o.pos, prezzo: Math.round(u * o.q * 100) / 100 }));
     const nota = a === 'garanzia' ? 'Garanzia / non si paga' : x ? `Cod. ${x.cod} (${x.forn})` : '';
-    const ok = await salva('uffSalvaPrezzi', [righe, nota], 'Prezzo salvato');
+    const togli = () => { const fattiK = new Set(g.occ.map(o => o.id + '|' + o.pos)); D.problemi = (D.problemi || []).filter(p => !(p.t === 'prezzo' && fattiK.has(p.id + '|' + p.pos))); };
+    const ok = await salvaVeloce('uffSalvaPrezzi', [righe, nota], 'Prezzo salvato', togli);
     if (ok && x && c.sempre === true && !codGia(c))
-      await salva('uffCollegaCodice', [senzaQta(g.occ.length === 1 ? g.occ[0].pezzo : g.nome), x.cod, x.forn, codDiverso(c)], 'Codice collegato: la prossima volta il prezzo arriva dal listino');
+      await salvaVeloce('uffCollegaCodice', [senzaQta(g.occ.length === 1 ? g.occ[0].pezzo : g.nome), x.cod, x.forn, codDiverso(c)], 'Codice collegato: la prossima volta il prezzo arriva dal listino');
     if (ok) V.cod = null;
     return fatto(ok);
   }
