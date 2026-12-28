@@ -215,7 +215,7 @@ function toast(t, tipo) {
 // chiama il server; se va bene i dati tornano aggiornati
 async function salva(fn, args, msg) {
   if (V.busy) return false;
-  if (V.vecchio) { toast('Un attimo: sto aggiornando i dati dal registro, poi puoi salvare.', 'err'); return false; }
+  if (V.vecchio) { alert('Non ho salvato: sto ancora aggiornando i dati dal registro (pagina aperta con i dati salvati sul computer).\nAspetta qualche secondo che sparisca la striscia gialla in alto e riprova. Se non sparisce, ricarica la pagina.'); return false; }
   V.busy = true; $('busy').classList.add('on');
   try {
     D = await run(fn, K, D.mese, ...args);
@@ -560,7 +560,8 @@ function vCodiceRic(g, k, diversi) {
   if (c && c.ris) {
     if (!c.ris.length) h += `<div class="avviso">Nessun codice «${esc(c.testo)}» nel Listino. Controlla com'è scritto, o se il fornitore è nel Listino.</div>`;
     else {
-      h += `<div class="azioni" style="flex-direction:column;align-items:stretch">${c.ris.map((x, i) => `<button class="btn ${c.scelto === i ? 'ok' : 'sec'} piccolo" style="text-align:left" data-a="codSel" data-k="${k}" data-v="${i}">${c.scelto === i ? '✓ ' : ''}<b>${esc(x.cod)}</b> · ${esc(x.forn)} · ${esc(x.desc)} · ${x.pub != null ? euro(x.pub) + ' al pubblico' : 'senza prezzo'}</button>`).join('')}</div>`;
+      if (c.ris.length === 1) { const x = c.ris[0]; h += `<div class="avviso" style="background:#eef6ef;border-color:#3d7a4f"><b>Trovato:</b> ${esc(x.cod)} · ${esc(x.forn)} · ${esc(x.desc)} · ${x.pub != null ? euro(x.pub) + ' al pubblico' : 'senza prezzo nel listino'}</div>`; }
+      else h += `<div class="sub">Più articoli: tocca quello giusto.</div><div class="azioni" style="flex-direction:column;align-items:stretch">${c.ris.map((x, i) => `<button class="btn ${c.scelto === i ? 'ok' : 'sec'} piccolo" style="text-align:left" data-a="codSel" data-k="${k}" data-v="${i}">${c.scelto === i ? '✓ ' : ''}<b>${esc(x.cod)}</b> · ${esc(x.forn)} · ${esc(x.desc)} · ${x.pub != null ? euro(x.pub) + ' al pubblico' : 'senza prezzo'}</button>`).join('')}</div>`;
       const x = c.ris[c.scelto];
       if (x) {
         if (x.pub != null) h += `<div class="azioni"><button class="btn ok" data-a="prezzoCod" data-k="${k}">✓ Usa ${euro(x.pub)}${diversi ? ' cad.' : ''} e salva</button></div>`;

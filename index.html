@@ -534,10 +534,22 @@ const match = (hay, q) => { const w = norm(q).split(/\s+/).filter(Boolean); cons
 // Località: nel registro alcuni nomi sono accorciati (es. «Calusco» per «Calusco d'Adda»).
 // Trova anche quando chi scrive (o il GPS) usa il nome lungo: tutte le parole del nome in elenco sono nel testo cercato.
 const parole = s => norm(s).replace(/['’`\-]/g, ' ').split(/\s+/).filter(Boolean);
+// 28/12: anche «San»/«Santa»/«S.» sono la stessa cosa (Ponte S. Pietro, S.Omobono, Almenno S.B.)
+// e le doppie non contano (Grassobbio trova «Grassobio»)
+const tokLoc = s => norm(s).replace(/['’`\-.,]/g, ' ').split(/\s+/).filter(Boolean)
+  .map(w => /^(san|santa|santo|sant|s)$/.test(w) ? 's' : w.replace(/([a-z])\1+/g, '$1'));
+const matchLocLargo = (l, q) => {
+  const tq = tokLoc(q), tn = tokLoc(l.n + ' ' + (l.c || ''));
+  const forte = (a, b) => b.length >= 2 && (b.startsWith(a) || (a.length >= 4 && b.includes(a)));
+  const debole = (a, b) => b.length === 1 && a.startsWith(b);   // iniziale abbreviata («S.B.» = San Bartolomeo)
+  // ogni parola cercata deve trovare posto, e almeno una per intero (non solo con un'iniziale)
+  return tq.length > 0 && tq.every(a => tn.some(b => forte(a, b) || debole(a, b))) && tq.some(a => a.length >= 2 && tn.some(b => forte(a, b)));
+};
 const matchLoc = (l, q) => {
   if (match(l.n + ' ' + (l.c || ''), q.replace(/['’`]/g, ' '))) return true;
   const pq = parole(q), pn = parole(l.n);
-  return pq.length > 1 && pn.length > 0 && pn.every(x => pq.includes(x));
+  if (pq.length > 1 && pn.length > 0 && pn.every(x => pq.includes(x))) return true;
+  return matchLocLargo(l, q);
 };
 // GPS: prima il nome identico, poi il nome dell'elenco più lungo con cui comincia il nome trovato.
 function locDaNome(n) {
