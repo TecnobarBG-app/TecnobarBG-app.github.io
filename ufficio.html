@@ -558,7 +558,18 @@ function vCodiceRic(g, k, diversi) {
   let h = `<div class="scelta"><div class="lbl">Codice del ricambio <span class="sub">(facoltativo: se lo colleghi al nome, la prossima volta il prezzo arriva da solo dal listino)</span></div>
     <div class="euro"><input type="text" id="inCodRic" placeholder="es. 8F110C" autocomplete="off" value="${esc(c ? c.testo : '')}" style="text-transform:uppercase"><button class="btn sec" data-a="cercaCod" data-k="${k}">Cerca</button></div>`;
   if (c && c.ris) {
-    if (!c.ris.length) h += `<div class="avviso">Nessun codice «${esc(c.testo)}» nel Listino. Controlla com'è scritto, o se il fornitore è nel Listino.</div>`;
+    if (!c.ris.length) {
+      // 28/12: codice che non abbiamo nel Listino → si aggiunge da qui
+      const fl = c.fornitori || [];
+      h += `<div class="avviso">Nessun codice «${esc(c.testo)}» nel Listino. Controlla com'è scritto; se è giusto, aggiungilo qui sotto.</div>
+      <div class="form"><b>Aggiungi ${esc(c.testo.toUpperCase())} al Listino</b>
+        <label for="nlForn">Fornitore</label><input type="text" class="campo" id="nlForn" list="nlFornList" autocomplete="off" placeholder="es. DVG"><datalist id="nlFornList">${fl.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+        <label for="nlDesc">Descrizione</label><input type="text" class="campo" id="nlDesc" autocomplete="off" value="${esc(nome.toUpperCase())}">
+        <label for="nlPrezzo">Prezzo €</label><div class="euro"><input type="text" inputmode="decimal" id="nlPrezzo" placeholder="0,00" autocomplete="off"><span>€</span></div>
+        <label><input type="radio" name="nlTipo" value="pubblico" checked> al pubblico (quello che fa pagare il cliente)</label>
+        <label><input type="radio" name="nlTipo" value="netto"> nostro costo (netto: il prezzo al pubblico lo calcola con lo sconto del fornitore)</label>
+        <div class="azioni"><button class="btn" data-a="codNuovo" data-k="${k}">Aggiungi al Listino</button></div></div>`;
+    }
     else {
       if (c.ris.length === 1) { const x = c.ris[0]; h += `<div class="avviso" style="background:#eef6ef;border-color:#3d7a4f"><b>Trovato:</b> ${esc(x.cod)} · ${esc(x.forn)} · ${esc(x.desc)} · ${x.pub != null ? euro(x.pub) + ' al pubblico' : 'senza prezzo nel listino'}</div>`; }
       else h += `<div class="sub">Più articoli: tocca quello giusto.</div><div class="azioni" style="flex-direction:column;align-items:stretch">${c.ris.map((x, i) => `<button class="btn ${c.scelto === i ? 'ok' : 'sec'} piccolo" style="text-align:left" data-a="codSel" data-k="${k}" data-v="${i}">${c.scelto === i ? '✓ ' : ''}<b>${esc(x.cod)}</b> · ${esc(x.forn)} · ${esc(x.desc)} · ${x.pub != null ? euro(x.pub) + ' al pubblico' : 'senza prezzo'}</button>`).join('')}</div>`;
@@ -1088,6 +1099,21 @@ document.addEventListener('click', async ev => {
       const r = await run('uffCercaCodice', K, D.mese, testo, senzaQta(g.occ.length === 1 ? g.occ[0].pezzo : g.nome));
       V.cod = Object.assign({ key: g.key, testo, prezzoTmp }, r, { scelto: r.ris.length === 1 ? 0 : -1 });
       codDefault(V.cod);
+    } catch (e) { toast(errMsg(e), 'err'); }
+    finally { V.busy = false; $('busy').classList.remove('on'); render(); }
+    return;
+  }
+  if (a === 'codNuovo') {
+    const prezzoTmp = $('inPrezzo') ? $('inPrezzo').value : '';
+    const art = { cod: V.cod.testo, forn: $('nlForn').value.trim(), desc: $('nlDesc').value.trim(), prezzo: leggiEuro($('nlPrezzo').value), tipo: (document.querySelector('input[name="nlTipo"]:checked') || {}).value };
+    if (!art.forn) return toast('Scrivi il fornitore', 'err');
+    if (!(art.prezzo > 0)) return toast('Scrivi il prezzo (es. 61,94)', 'err');
+    V.busy = true; $('busy').classList.add('on');
+    try {
+      const x = await run('uffAggiungiListino', K, D.mese, art);
+      Object.assign(V.cod, { ris: [x], scelto: 0, prezzoTmp });
+      codDefault(V.cod);
+      toast('Aggiunto al Listino: ' + x.cod + ' ' + x.forn, 'ok');
     } catch (e) { toast(errMsg(e), 'err'); }
     finally { V.busy = false; $('busy').classList.remove('on'); render(); }
     return;
