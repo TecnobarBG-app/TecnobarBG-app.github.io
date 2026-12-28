@@ -576,6 +576,14 @@ function vCodiceRic(g, k, diversi) {
       const x = c.ris[c.scelto];
       if (x) {
         if (x.pub != null) h += `<div class="azioni"><button class="btn ok" data-a="prezzoCod" data-k="${k}">✓ Usa ${euro(x.pub)}${diversi ? ' cad.' : ''} e salva</button></div>`;
+        // 28/12: il prezzo del listino è vecchio → si aggiorna qui e resta per le volte dopo
+        if (!c.modPrezzo) h += `<p style="margin:6px 0"><button class="link" data-a="codModPrezzo" data-k="${k}">${x.pub != null ? 'Il prezzo nel listino è cambiato? Aggiornalo' : 'Scrivi il prezzo di questo codice nel listino'}</button></p>`;
+        else h += `<div class="form"><b>Nuovo prezzo di ${esc(x.cod)} (${esc(x.forn)}) nel Listino</b>${x.pub != null ? ` <span class="sub">(adesso: ${euro(x.pub)} al pubblico)</span>` : ''}
+          <label for="nlPrezzo">Prezzo €</label><div class="euro"><input type="text" inputmode="decimal" id="nlPrezzo" placeholder="0,00" autocomplete="off"><span>€</span></div>
+          <label><input type="radio" name="nlTipo" value="pubblico" checked> al pubblico (quello che fa pagare il cliente)</label>
+          <label><input type="radio" name="nlTipo" value="netto"> nostro costo (netto: il prezzo al pubblico lo calcola con lo sconto del fornitore)</label>
+          <p class="sub">Vale da adesso per tutti i rapportini che usano questo codice. I prezzi già salvati non cambiano.</p>
+          <div class="azioni"><button class="btn" data-a="codAggPrezzo" data-k="${k}">Aggiorna nel Listino</button><button class="btn sec piccolo" data-a="codModNo" data-k="${k}">Annulla</button></div></div>`;
         if (codGia(c)) h += `<p class="sub">«${esc(nome)}» è già collegato a questo codice.</p>`;
         else {
           if (codDiverso(c)) h += `<div class="avviso">Attenzione: «${esc(nome)}» oggi è collegato a <b>${esc(c.attuale.cod)}</b> (${esc(c.attuale.forn)}${c.attuale.desc ? ' – ' + esc(c.attuale.desc) : ''}).</div>`;
@@ -1114,6 +1122,20 @@ document.addEventListener('click', async ev => {
       Object.assign(V.cod, { ris: [x], scelto: 0, prezzoTmp });
       codDefault(V.cod);
       toast('Aggiunto al Listino: ' + x.cod + ' ' + x.forn, 'ok');
+    } catch (e) { toast(errMsg(e), 'err'); }
+    finally { V.busy = false; $('busy').classList.remove('on'); render(); }
+    return;
+  }
+  if (a === 'codModPrezzo' || a === 'codModNo') { tieniPrezzo(); V.cod.modPrezzo = a === 'codModPrezzo'; return render(); }
+  if (a === 'codAggPrezzo') {
+    const x = V.cod.ris[V.cod.scelto], prezzo = leggiEuro($('nlPrezzo').value), tipo = (document.querySelector('input[name="nlTipo"]:checked') || {}).value;
+    if (!(prezzo > 0)) return toast('Scrivi il nuovo prezzo (es. 61,94)', 'err');
+    tieniPrezzo();
+    V.busy = true; $('busy').classList.add('on');
+    try {
+      const nx = await run('uffAggiornaPrezzoListino', K, D.mese, { cod: x.cod, forn: x.forn, prezzo, tipo });
+      V.cod.ris[V.cod.scelto] = Object.assign({}, x, nx); V.cod.modPrezzo = false;
+      toast(`Listino aggiornato: ${nx.cod} ora ${euro(nx.pub)} al pubblico`, 'ok');
     } catch (e) { toast(errMsg(e), 'err'); }
     finally { V.busy = false; $('busy').classList.remove('on'); render(); }
     return;
