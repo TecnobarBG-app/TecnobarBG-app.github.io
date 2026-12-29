@@ -720,7 +720,7 @@ function vicine(nome) {
 }
 
 /* ================= CERCA E CORREGGI UN RAPPORTINO ================= */
-const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Macchine in sede' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ''} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
+const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Macchine in sede' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="btn sec piccolo" data-a="esci" data-chiedi="1" title="Esci: al prossimo accesso chiede di nuovo il codice">Esci</button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
   <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Macchine in sede</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
 
 /* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
@@ -1112,6 +1112,7 @@ document.addEventListener('click', async ev => {
   if (!b || V.busy) return;
   const a = b.getAttribute('data-a'), k = b.getAttribute('data-k') || undefined, g = k ? gruppoDa(k) : null;
   if (a === 'mese') return caricaMese(spostaMese(D.mese, Number(b.dataset.d)));
+  if (a === 'esci' && b.dataset.chiedi && !confirm('Esci dal backoffice su questo dispositivo?\nAl prossimo accesso ti chiederà di nuovo il codice personale.')) return;
   if (a === 'esci') { salvaCod(''); K = ''; D = null; if (PC) { NOME = ''; return vistaChi(); } return vistaCodice(false); }
   if (a === 'vaiMese') { V.vista = 'mese'; if (C.sporco) { C.sporco = false; return caricaMese(D.mese); } return render(); }
   // 18/12: «Cerca rapportino» si apre sempre sul mese corrente (testo e altri filtri restano)
