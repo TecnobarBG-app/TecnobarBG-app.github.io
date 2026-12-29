@@ -779,7 +779,7 @@ async function copiaTesto(t) {
 /* ================= MAGAZZINO: MACCHINE IN SEDE (29/12) ================= */
 // Le macchine ritirate entrano da sole (dal rapportino di ritiro); escono da sole quando un rapportino le installa
 // presso un cliente; per le altre uscite (ritirata dalla torrefazione, spedita a un polo…) l'ufficio scrive dove va.
-let G = { dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false };
+let G = { dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false, usc: { modo: 'altro', q: '', cli: null, nuovo: false } };
 const G_COL = { 'In attesa di decisione': 'arancio', 'Da lavorare': 'blu', 'In lavorazione': 'blu', 'Pronta': 'verde', 'Nuova imballata': 'grigio', 'In standby': 'grigio' };
 const G_LUNGA = 60;   // giorni: oltre, la macchina è segnalata
 async function caricaMag() {
@@ -813,14 +813,40 @@ function magCard(m) {
       </div>
       <label class="lbl" for="gNote">Note per il lavoro</label><textarea class="campo" id="gNote" rows="2">${esc(m.cosaNote)}</textarea>
       <div class="azioni"><button class="btn ok" data-a="magSalva" data-id="${esc(m.id)}">Salva</button>${m.foto ? `<a class="link" href="${esc(m.foto)}" target="_blank" rel="noopener">Foto targhetta</a>` : ''}${m.data ? `<span class="sub">targhetta ${esc(m.data)}</span>` : ''}</div>
-      <div class="card arancio" style="margin:14px 0 0;background:var(--arancio-soft)">
-        <label class="lbl" for="gUscita"><b>Esce dalla sede: dove va?</b></label>
-        <div class="euro"><input type="text" id="gUscita" style="max-width:none;font-size:17px;font-weight:400" placeholder="es. ritirata da Segafredo · spedita al polo di Milano · rottamata"><button class="btn warn" data-a="magEsce" data-id="${esc(m.id)}">Esce</button></div>
-        <div class="sub">Se la installa un tecnico presso un cliente non serve: esce da sola con il rapportino.</div></div>
+      ${magUscita(m)}
       <h3 class="ess-t">Storico</h3>${st.length ? st.map(s => `<div class="sub" style="margin:4px 0"><b>${esc(s.data)}</b> · ${esc(s.mov || s.tipoInt || 'Lavoro')} · ${esc(s.chi)}${s.n ? ' · N. ' + esc(s.n) : ''}${s.cliente ? ' · ' + esc(s.cliente) : ''}${s.pezzo ? ' · ' + esc(s.pezzo) : ''}${s.lavoro ? `<br>${esc(s.lavoro)}` : ''}</div>`).join('') : '<p class="sub">Nessun movimento registrato.</p>'}
       ${m.note ? `<p class="sub" style="margin-top:8px">Note: ${esc(m.note)}</p>` : ''}</div>`;
   }
   return h + '</div>';
+}
+// 29/12 sera: uscita verso un cliente (archivio o nuovo, come nei rapportini) oppure altro scritto a mano
+function magUscita(m) {
+  const U = G.usc, D2 = G.dati;
+  let h = `<div class="card arancio" style="margin:14px 0 0;background:var(--arancio-soft)">
+    <b style="font-size:17px">Esce dalla sede: dove va?</b>
+    <div class="seg" style="margin:8px 0"><button class="${U.modo === 'cliente' ? 'on' : ''}" data-a="magUscModo" data-v="cliente">A un cliente</button><button class="${U.modo === 'altro' ? 'on' : ''}" data-a="magUscModo" data-v="altro">Altro (torrefazione, polo, rottamata…)</button></div>`;
+  if (U.modo === 'cliente') {
+    if (U.cli) h += `<div class="riga" style="background:#fff;border:2px solid var(--accent);border-radius:10px;padding:10px 14px"><span><b>${esc(U.cli.n)}</b><div class="sub">${esc([U.cli.v, U.cli.l].filter(Boolean).join(', ') || 'località non indicata')}</div></span><button class="link" data-a="magUscCli" data-v="">Cambia</button></div>`;
+    else if (U.nuovo) h += `<div class="g2">
+        <div><label class="lbl" for="uNome">Nome del locale</label><input class="campo" type="text" id="uNome" value="${esc(U.q)}"></div>
+        <div><label class="lbl" for="uLoc">Località</label><input class="campo" type="text" id="uLoc" list="dlLoc" autocomplete="off"><datalist id="dlLoc">${(D2.localita || []).map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
+        <div><label class="lbl" for="uVia">Via e numero <span class="sub">(facoltativa)</span></label><input class="campo" type="text" id="uVia"></div></div>
+      <p class="sub">Il cliente nuovo entra nell'archivio clienti, come quando lo crea un tecnico dal rapportino. <button class="link" data-a="magUscNuovo" data-v="0">Cerca tra quelli salvati</button></p>`;
+    else h += `<input class="campo" type="text" id="uQ" value="${esc(U.q)}" placeholder="Cerca il cliente: nome o località…" autocomplete="off" style="font-size:17px">
+      <div id="uSugg">${magSuggCli()}</div>`;
+    h += `<label class="lbl" for="gUscita">Nota <span class="sub">(facoltativa, es. venduta, comodato, consegnata con il furgone)</span></label><input class="campo" type="text" id="gUscita">`;
+  } else h += `<input class="campo" type="text" id="gUscita" style="font-size:17px" placeholder="es. ritirata da Segafredo · spedita al polo di Milano · rottamata">`;
+  h += `<div class="azioni"><button class="btn warn" data-a="magEsce" data-id="${esc(m.id)}">Esce dalla sede</button></div>
+    <div class="sub">Se la installa un tecnico presso un cliente non serve: esce da sola con il rapportino.</div></div>`;
+  return h;
+}
+function magSuggCli() {
+  const q = norm(G.usc.q).trim(), L = G.dati.clienti || [];
+  if (!q) return `<p class="sub" style="margin:6px 0">Scrivi per cercare tra ${L.length} clienti salvati. <button class="link" data-a="magUscNuovo" data-v="1">+ Cliente nuovo</button></p>`;
+  const parole = q.split(/\s+/).filter(Boolean);
+  const res = L.filter(c => { const t = norm([c.n, c.l, c.v].join(' ')); return parole.every(p => t.includes(p)); }).slice(0, 8);
+  return `<div style="display:grid;gap:6px;margin:6px 0">${res.map(c => `<button class="btn sec" style="text-align:left;justify-content:flex-start" data-a="magUscCli" data-v="${esc(c.id)}"><span><b>${esc(c.n)}</b> <span class="sub">${esc([c.v, c.l].filter(Boolean).join(', '))}</span></span></button>`).join('')}</div>
+    <p class="sub" style="margin:4px 0">${res.length ? 'Non c\'è?' : 'Nessun cliente con «' + esc(G.usc.q) + '».'} <button class="link" data-a="magUscNuovo" data-v="1">+ Cliente nuovo${res.length ? '' : ' «' + esc(G.usc.q) + '»'}</button></p>`;
 }
 function magLista() {
   const L = magFiltrate();
@@ -878,7 +904,8 @@ async function magSalva(id, campi) {
     const L = G.dati.inSede, i = L.findIndex(x => x.id === id);
     if (m.stato === 'In sede') { if (i >= 0) L[i] = m; else { L.push(m); G.dati.uscite = G.dati.uscite.filter(x => x.id !== id); } }
     else { if (i >= 0) L.splice(i, 1); G.dati.uscite = [m].concat(G.dati.uscite.filter(x => x.id !== id)); G.aperta = null; }
-    toast(campi.uscita != null ? 'Uscita registrata' : campi.rientra ? 'Rimessa in sede' : 'Salvato', 'ok');
+    if (campi.cliente && G.dati.clienti && campi.cliente.nome) G.dati = null;   // cliente nuovo: ricarico l'archivio
+    toast(campi.cliente ? 'Consegnata al cliente' : campi.uscita != null ? 'Uscita registrata' : campi.rientra ? 'Rimessa in sede' : 'Salvato', 'ok');
   } catch (e) { toast(errMsg(e), 'err'); }
   V.busy = false; $('busy').classList.remove('on'); render();
 }
@@ -1224,7 +1251,10 @@ document.addEventListener('click', async ev => {
   if (a === 'poFatt') return poRun('uffPortaleFatturato', [b.dataset.v.split(','), true], R => { R.forEach(r => { const i = PO.dati.righe.findIndex(x => x.id === r.id); if (i >= 0) PO.dati.righe[i] = r; }); toast('Segnati fatturati', 'ok'); });
   if (a === 'poElimina') { if (!confirm('Eliminare questo intervento del portale?')) return; const id = PO.form.id; return poRun('uffPortaleElimina', [id], () => { PO.dati.righe = PO.dati.righe.filter(x => x.id !== id); PO.form = null; toast('Eliminato', 'ok'); }); }
   if (a === 'magCarica') { G.dati = null; return caricaMag(); }
-  if (a === 'magApri') { G.aperta = G.aperta === b.dataset.v ? null : b.dataset.v; return render(); }
+  if (a === 'magApri') { G.aperta = G.aperta === b.dataset.v ? null : b.dataset.v; G.usc = { modo: 'altro', q: '', cli: null, nuovo: false }; return render(); }
+  if (a === 'magUscModo') { G.usc.modo = b.dataset.v; render(); const q = $('uQ'); if (q) q.focus(); return; }
+  if (a === 'magUscCli') { G.usc.cli = b.dataset.v ? (G.dati.clienti || []).find(c => c.id === b.dataset.v) || null : null; G.usc.nuovo = false; render(); const q = $('uQ'); if (q) q.focus(); return; }
+  if (a === 'magUscNuovo') { G.usc.nuovo = b.dataset.v === '1'; G.usc.cli = null; render(); const f = $(G.usc.nuovo ? (G.usc.q ? 'uLoc' : 'uNome') : 'uQ'); if (f) f.focus(); return; }
   if (a === 'magFiltro') { G.stato = b.dataset.v; return render(); }
   if (a === 'magNuova') { G.nuova = !G.nuova; return render(); }
   if (a === 'magCopia') { const t = magTesto(); return t ? copiaTesto(t) : toast('Nessuna macchina da copiare', 'err'); }
@@ -1233,7 +1263,17 @@ document.addEventListener('click', async ev => {
   if (a === 'magStato') return magSalva(b.dataset.id, Object.assign(magCampi(), { sede: b.dataset.v }));
   if (a === 'magSalva') return magSalva(b.dataset.id, magCampi());
   if (a === 'magEsce') {
-    const v = $('gUscita').value.trim();
+    const v = $('gUscita').value.trim(), U = G.usc;
+    if (U.modo === 'cliente') {
+      if (U.cli) return magSalva(b.dataset.id, { cliente: { id: U.cli.id }, uscita: v });
+      if (U.nuovo) {
+        const nome = $('uNome').value.trim(), loc = $('uLoc').value.trim();
+        if (!nome) { toast('Scrivi il nome del cliente', 'err'); return $('uNome').focus(); }
+        if (!loc) { toast('Scrivi la località', 'err'); return $('uLoc').focus(); }
+        return magSalva(b.dataset.id, { cliente: { nome, loc, via: $('uVia').value.trim() }, uscita: v });
+      }
+      toast('Scegli il cliente (o «+ Cliente nuovo»)', 'err'); const q = $('uQ'); if (q) q.focus(); return;
+    }
     if (!v) { toast('Scrivi dove va la macchina', 'err'); return $('gUscita').focus(); }
     return magSalva(b.dataset.id, { uscita: v });
   }
@@ -1549,7 +1589,7 @@ document.addEventListener('click', async ev => {
   }
 });
 document.addEventListener('change', ev => { if (ev.target.id === 'pCli' && PO.dati && $('pLoc') && !$('pLoc').value.trim()) { const c = PO.dati.clienti.find(x => x.n === ev.target.value.trim()); if (c) $('pLoc').value = c.l || ''; } if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
-document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); if (ev.target.id === 'gTesto' && G.dati) { G.testo = ev.target.value; $('magLista').innerHTML = magLista(); } });
+document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); if (ev.target.id === 'uQ' && G.dati) { G.usc.q = ev.target.value; $('uSugg').innerHTML = magSuggCli(); } if (ev.target.id === 'gTesto' && G.dati) { G.testo = ev.target.value; $('magLista').innerHTML = magLista(); } });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
   if (ev.target.id === 'cTesto') { ev.preventDefault(); cerca(); return; }
