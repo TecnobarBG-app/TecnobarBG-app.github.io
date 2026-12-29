@@ -720,8 +720,8 @@ function vicine(nome) {
 }
 
 /* ================= CERCA E CORREGGI UN RAPPORTINO ================= */
-const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Macchine in sede' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="btn sec piccolo" data-a="esci" data-chiedi="1" title="Esci: al prossimo accesso chiede di nuovo il codice">Esci</button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
-  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Macchine in sede</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
+const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Macchine in sede' : on === 'portale' ? 'Portale Cimbali' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="btn sec piccolo" data-a="esci" data-chiedi="1" title="Esci: al prossimo accesso chiede di nuovo il codice">Esci</button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
+  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Macchine in sede</button><button class="${on === 'portale' ? 'on' : ''}" data-a="vaiPortale">Portale Cimbali</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
 
 /* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
 // 28/12: SOSPESA. Essse sta rifacendo il portale: la scheda resta pronta nel codice ma non si vede.
@@ -882,6 +882,81 @@ async function magSalva(id, campi) {
   } catch (e) { toast(errMsg(e), 'err'); }
   V.busy = false; $('busy').classList.remove('on'); render();
 }
+/* ================= PORTALE CIMBALI (interventi Illy sul portale Gruppo Cimbali, 29/12) ================= */
+// Il rapportino si fa solo sul portale Cimbali: qui l'ufficio li registra (cliente, data, importo riconosciuto, a chi si fattura)
+// così entrano nel Cruscotto. Gli interventi senza importo sono «in attesa di Cimbali» e non contano ancora nel fatturato.
+let PO = { dati: null, carico: false, err: '', mese: '', form: null, sel: {} };
+async function caricaPortale() {
+  PO.carico = true; PO.err = ''; render();
+  try { PO.dati = await run('uffPortale', K); if (!PO.mese) PO.mese = PO.dati.oggi.slice(0, 7); } catch (e) { PO.err = errMsg(e); }
+  PO.carico = false; render();
+}
+const poNum = x => x == null ? '' : String(x).replace('.', ',');
+const poData = d => d ? d.split('-').reverse().join('/') : '';
+function poUltimoFisso() {   // cifra fissa: propongo l'ultima usata
+  const L = PO.dati.righe.filter(r => r.tipo === PO.dati.tipi[0] && r.importo != null).sort((a, b) => b.data.localeCompare(a.data));
+  return L.length ? L[0].importo : null;
+}
+function poForm() {
+  const f = PO.form, P = PO.dati, nuovo = !f.id;
+  const fisso = f.tipo === P.tipi[0] ? poUltimoFisso() : null;
+  return `<div class="card blu mag" id="poForm"><h2 style="font-size:22px">${nuovo ? 'Nuovo intervento dal portale' : 'Modifica intervento'}</h2>
+    <div class="g2">
+      <div><label class="lbl" for="pData">Data intervento</label><input class="campo" type="date" id="pData" value="${esc(f.data)}" max="${esc(P.oggi)}"></div>
+      <div><label class="lbl" for="pTipo">Tipo</label><select class="campo" id="pTipo">${P.tipi.map(t => `<option ${f.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="pCli">Cliente</label><input class="campo" type="text" id="pCli" list="dlPoCli" value="${esc(f.cliente)}" autocomplete="off">
+        <datalist id="dlPoCli">${P.clienti.map(c => `<option value="${esc(c.n)}">${esc(c.l)}</option>`).join('')}</datalist></div>
+      <div><label class="lbl" for="pLoc">Località</label><input class="campo" type="text" id="pLoc" value="${esc(f.loc)}"></div>
+      <div><label class="lbl" for="pTec">Tecnico</label><select class="campo" id="pTec"><option value="">—</option>${P.tecnici.map(t => `<option ${f.tec === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="pDitta">Ditta</label><select class="campo" id="pDitta"><option value="">—</option>${P.ditte.map(t => `<option ${f.ditta === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="pPratica">N. pratica sul portale <span class="sub">(facoltativo)</span></label><input class="campo" type="text" id="pPratica" value="${esc(f.pratica)}"></div>
+      <div><label class="lbl" for="pA">Si fattura a</label><select class="campo" id="pA">${P.a.map(t => `<option ${f.a === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="pImp">Importo riconosciuto € <span class="sub">(IVA esclusa; vuoto = Cimbali non l'ha ancora mandato)</span></label>
+        <div class="euro"><input type="text" inputmode="decimal" id="pImp" value="${esc(poNum(f.importo))}" placeholder="${fisso != null ? 'ultima cifra fissa: ' + poNum(fisso) : '0,00'}"><span>€</span></div>
+        ${fisso != null && f.importo == null ? `<button class="link" data-a="poFisso" data-v="${fisso}">Usa ${euro(fisso)} (ultima cifra fissa usata)</button>` : ''}</div>
+    </div>
+    <label class="lbl" for="pNote">Note</label><textarea class="campo" id="pNote" rows="2">${esc(f.note)}</textarea>
+    <div class="azioni"><button class="btn ok" data-a="poSalva">${nuovo ? 'Aggiungi' : 'Salva'}</button><button class="link" data-a="poChiudi">Annulla</button>
+    ${!nuovo && D.permessi !== 'fatture' && !f.fatt ? '<button class="link" style="margin-left:auto;color:var(--rosso)" data-a="poElimina">Elimina</button>' : ''}</div></div>`;
+}
+function vistaPortale() {
+  let h = schede('portale');
+  if (PO.err) return h + `<div class="card rosso"><p>${esc(PO.err)}</p><button class="btn sec piccolo" data-a="poCarica">Riprova</button></div>`;
+  if (!PO.dati) { if (!PO.carico) setTimeout(caricaPortale, 0); return h + `<div class="card"><p>Carico gli interventi del portale…</p></div>`; }
+  const M = PO.mese, L = PO.dati.righe.filter(r => r.data.slice(0, 7) === M).sort((a, b) => b.data.localeCompare(a.data));
+  const attesa = PO.dati.righe.filter(r => r.importo == null);
+  h += `<div class="mesebar"><button class="btn sec freccia" data-a="poMese" data-d="-1" aria-label="Mese prima">‹</button>
+    <b style="font-size:20px;min-width:170px;text-align:center;flex:1">${esc(nomeMese(M))}</b><button class="btn sec freccia" data-a="poMese" data-d="1" aria-label="Mese dopo">›</button></div>
+    <p class="sub">Interventi Illy fatti sul portale Gruppo Cimbali (il rapportino non è nella nostra app). Entrano nel Cruscotto quando c'è l'importo riconosciuto. Importi IVA esclusa.</p>
+    <div class="azioni" style="margin:0 0 12px"><button class="btn" data-a="poNuovo">+ Intervento dal portale</button>${L.length ? '<button class="btn sec piccolo" data-a="poCopia">Copia riepilogo del mese</button>' : ''}</div>`;
+  if (PO.form) h += poForm();
+  if (attesa.length) h += `<div class="avviso" style="margin-bottom:12px"><b>${attesa.length} ${attesa.length === 1 ? 'intervento' : 'interventi'} in attesa dell'importo di Cimbali</b>: ${attesa.slice(0, 6).map(r => `<button class="link" data-a="poApri" data-v="${esc(r.id)}">${esc(poData(r.data))} ${esc(r.cliente)}</button>`).join(' · ')}${attesa.length > 6 ? ' …' : ''}</div>`;
+  // totali del mese per «a chi si fattura» e ditta (per la fattura)
+  const gr = {};
+  L.forEach(r => { const k = r.a + ' · ' + (r.ditta || 'ditta ?'); const g = gr[k] || (gr[k] = { n: 0, tot: 0, att: 0, daF: [], fatt: 0 }); g.n++; if (r.importo == null) g.att++; else { g.tot += r.importo; if (r.fatt) g.fatt++; else g.daF.push(r.id); } });
+  if (Object.keys(gr).length) h += `<div class="card" style="border-left-color:var(--accent)"><h2 style="font-size:22px">Da fatturare in ${esc(nomeMese(M))}</h2>
+    <table class="tab-cr"><tr><th>A chi · ditta</th><th class="e">Interventi</th><th class="e">Totale</th><th></th></tr>
+    ${Object.keys(gr).sort().map(k => { const g = gr[k]; return `<tr><td><b>${esc(k)}</b>${g.att ? `<div class="sub">${g.att} senza importo</div>` : ''}</td><td class="e">${g.n}</td><td class="e"><b>${euro(g.tot)}</b></td>
+      <td>${g.daF.length ? `<button class="btn ok piccolo" data-a="poFatt" data-v="${esc(g.daF.join(','))}">Segna fatturati (${g.daF.length})</button>` : g.fatt ? '<span class="sub">✓ fatturati</span>' : ''}</td></tr>`; }).join('')}</table></div>`;
+  if (!L.length) h += `<div class="card"><p>Nessun intervento dal portale in ${esc(nomeMese(M))}.</p></div>`;
+  L.forEach(r => {
+    h += `<div class="card ${r.importo == null ? 'arancio' : r.fatt ? 'grigio' : 'verde'}" style="padding:0"><button class="ess-h" data-a="poApri" data-v="${esc(r.id)}">
+      <span style="text-align:left"><b>${esc(poData(r.data))} · ${esc(r.cliente)}</b><div class="sub">${esc([r.loc, r.tipo, r.tec, r.ditta, r.pratica ? 'pratica ' + r.pratica : '', r.rap ? 'dal rapportino ' + r.rap : ''].filter(Boolean).join(' · '))}</div></span>
+      <span style="text-align:right;white-space:nowrap"><b style="font-size:19px">${r.importo == null ? '<span style="color:#9a5410">in attesa</span>' : euro(r.importo)}</b><div class="sub">${esc(r.a)}${r.fatt ? ' · ✓ fatturato ' + esc(r.fatt) : ''}</div></span></button></div>`;
+  });
+  return h;
+}
+function poRiepilogo() {
+  const M = PO.mese, L = PO.dati.righe.filter(r => r.data.slice(0, 7) === M).sort((a, b) => a.data.localeCompare(b.data));
+  const per = {}; L.forEach(r => (per[r.a + ' – ' + (r.ditta || 'ditta ?')] = per[r.a + ' – ' + (r.ditta || 'ditta ?')] || []).push(r));
+  return Object.keys(per).sort().map(k => { const R = per[k], tot = R.reduce((s, r) => s + (r.importo || 0), 0);
+    return `Interventi portale Cimbali ${nomeMese(M)} – ${k}\n` + R.map(r => `${poData(r.data)}  ${r.cliente}${r.loc ? ' (' + r.loc + ')' : ''}${r.pratica ? '  pratica ' + r.pratica : ''}  ${r.importo == null ? 'IMPORTO IN ATTESA' : euro(r.importo)}`).join('\n') + `\nTotale: ${euro(tot)} (IVA esclusa)`; }).join('\n\n');
+}
+async function poRun(fn, args, ok) {
+  V.busy = true; $('busy').textContent = 'Salvo…'; $('busy').classList.add('on');
+  try { const r = await run(fn, K, ...args); ok(r); } catch (e) { toast(errMsg(e), 'err'); }
+  V.busy = false; $('busy').classList.remove('on'); render();
+}
 /* ================= CRUSCOTTO ================= */
 // Si carica solo aprendo la scheda (una lettura del registro), poi tutto si calcola qui: cambiare mese o filtro è immediato.
 let Q = { dati: null, carico: false, err: '', mese: '', filtro: null, per: 'torr' };
@@ -894,12 +969,13 @@ async function caricaCrusc() {
   Q.carico = false; render();
 }
 function aggCr(rr) {
-  const a = { n: 0, off: 0, tot: 0, chiam: 0, mano: 0, ric: 0, ore: 0, imp: 0, daprez: 0, chiamVer: 0, uscite: 0, costo: 0, prezzoNoto: 0, nPz: 0, nNoti: 0 };
+  const a = { n: 0, off: 0, tot: 0, chiam: 0, mano: 0, ric: 0, ore: 0, imp: 0, daprez: 0, chiamVer: 0, uscite: 0, costo: 0, prezzoNoto: 0, nPz: 0, nNoti: 0, port: 0, nPort: 0 };
   rr.forEach(r => {
     a.n++; a.off += r[4]; a.tot += r[5];
     if (r[6] < 0) a.chiamVer++; else { a.chiam += r[6]; if (r[6] > 0) a.uscite++; }
     a.mano += r[7]; a.ric += r[8]; a.ore += r[9]; a.imp += r[10]; a.daprez += r[11];
     a.costo += r[12]; a.prezzoNoto += r[13]; a.nPz += r[14]; a.nNoti += r[15];
+    if (r[16]) { a.port += r[16]; a.nPort++; }   // 29/12: interventi del portale Cimbali (solo importo)
   });
   return a;
 }
@@ -929,9 +1005,9 @@ function vistaCruscotto() {
   const margine = a.prezzoNoto - a.costo;
   h += `<div class="tiles">
     ${tile('Fatturato del mese', euro0(a.tot), delta(a.tot, p.tot, 'vs ' + nomeP) + delta(a.tot, y.tot, 'vs un anno fa'), 'grande')}
-    ${tile('Interventi', a.n, `<div class="sub">${a.n - a.off} dal cliente · ${a.off} in officina</div>` + delta(a.n, p.n, 'vs ' + nomeP))}
+    ${tile('Interventi', a.n, `<div class="sub">${a.n - a.off - a.nPort} dal cliente · ${a.off} in officina${a.nPort ? ` · ${a.nPort} portale Cimbali` : ''}</div>` + delta(a.n, p.n, 'vs ' + nomeP))}
     ${tile('Valore medio intervento', a.n ? euro0(a.tot / a.n) : '—', delta(a.n ? a.tot / a.n : 0, p.n ? p.tot / p.n : 0, 'vs ' + nomeP))}
-    ${tile('Fatturato per ora di manodopera', a.ore ? euro0(a.tot / a.ore) : '—', `<div class="sub">${String(Math.round(a.ore * 100) / 100).replace('.', ',')} ore fatturate</div>`)}
+    ${tile('Fatturato per ora di manodopera', a.ore ? euro0((a.tot - a.port) / a.ore) : '—', `<div class="sub">${String(Math.round(a.ore * 100) / 100).replace('.', ',')} ore fatturate</div>`)}
     ${tile('Margine ricambi stimato', a.nNoti ? euro0(margine) : '—', `<div class="sub">${a.nPz ? Math.round(a.nNoti / a.nPz * 100) : 0}% dei pezzi con costo noto</div>`)}
     ${tile('Incassato da privati', euro0(a.imp), '')}
     ${a.daprez || a.chiamVer ? tile('Da sistemare', `${a.daprez + a.chiamVer}`, `<div class="sub">${a.daprez} pezzi da prezzare · ${a.chiamVer} chiamate senza tariffa</div>`, 'att') : ''}
@@ -940,8 +1016,8 @@ function vistaCruscotto() {
   if (a.tot > 0) {
     const pc = x => Math.max(0, x / a.tot * 100);
     h += `<div class="card" style="border-left-color:var(--accent)"><h2 style="font-size:22px">Di cosa è fatto il fatturato</h2>
-      <div class="stack"><div style="width:${pc(a.chiam)}%;background:var(--accent)"></div><div style="width:${pc(a.mano)}%;background:var(--verde)"></div><div style="width:${pc(a.ric)}%;background:var(--arancio)"></div></div>
-      <div class="leg"><span><i style="background:var(--accent)"></i>Chiamate ${euro0(a.chiam)} <small>(${a.uscite} uscite)</small></span><span><i style="background:var(--verde)"></i>Manodopera ${euro0(a.mano)}</span><span><i style="background:var(--arancio)"></i>Ricambi ${euro0(a.ric)}</span></div></div>`;
+      <div class="stack"><div style="width:${pc(a.chiam)}%;background:var(--accent)"></div><div style="width:${pc(a.mano)}%;background:var(--verde)"></div><div style="width:${pc(a.ric)}%;background:var(--arancio)"></div><div style="width:${pc(a.port)}%;background:#8e6fb5"></div></div>
+      <div class="leg"><span><i style="background:var(--accent)"></i>Chiamate ${euro0(a.chiam)} <small>(${a.uscite} uscite)</small></span><span><i style="background:var(--verde)"></i>Manodopera ${euro0(a.mano)}</span><span><i style="background:var(--arancio)"></i>Ricambi ${euro0(a.ric)}</span>${a.port ? `<span><i style="background:#8e6fb5"></i>Portale Cimbali ${euro0(a.port)}</span>` : ''}</div></div>`;
   }
   // ultimi 12 mesi: tocca una barra per vedere quel mese
   // 14/12: il grafico resta fermo sugli ultimi 12 mesi fino a oggi (prima scorreva col mese scelto e la barra cliccata
@@ -1065,12 +1141,22 @@ function vistaRap() {
       </div>
       <div class="azioni" style="margin-top:6px">
         ${!r.bloccato && !r.annullato && r.permessi !== 'fatture' ? '<button class="btn" data-a="modifica">Correggi</button>' : ''}
+        ${!r.bloccato && !r.annullato && !r.officina && r.puoAnnullare && r.permessi !== 'fatture' && /illy/i.test(r.torr) ? '<button class="btn sec" data-a="chiediPortale">Riportato sul portale Cimbali</button>' : ''}
         ${!r.bloccato && r.puoAnnullare && r.permessi !== 'fatture' ? (r.annullato ? '<button class="btn sec" data-a="riattiva">Riattiva il rapportino</button>' : '<button class="btn sec" data-a="chiediAnnulla" style="color:var(--rosso);border-color:var(--rosso)">Annulla il rapportino</button>') : ''}
       </div>
       ${C.annulla ? `<div class="form" style="background:var(--rosso-soft)"><label for="mMotivo"><b>Perché lo annulli?</b> (es. doppione, fatto per sbaglio)</label><input type="text" id="mMotivo">
         <p class="sub">Resta nel registro con il suo numero, ma esce da proforma e conti. Si può riattivare.</p>
         <div class="azioni"><button class="btn" style="background:var(--rosso)" data-a="confAnnulla">Sì, annulla</button><button class="link" data-a="noAnnulla">Lascia stare</button></div></div>` : ''}
     </div>
+    ${C.portale ? `<div class="card blu mag" style="margin-top:0"><h2 style="font-size:22px">Riportato sul portale Cimbali</h2>
+      <p class="sub">Al posto di «Annulla»: il rapportino esce dalla proforma Illy e dai conti, ma i pezzi restano da rimettere sul furgone e lo storico della macchina resta. Nasce l'intervento nella scheda «Portale Cimbali», dove poi metti l'importo che rimanda Cimbali.</p>
+      <div class="g2">
+        <div><label class="lbl" for="rpTipo">Tipo</label><select class="campo" id="rpTipo"><option>Manutenzione ordinaria (cifra fissa)</option><option>Riparazione (importo deciso da Cimbali)</option></select></div>
+        <div><label class="lbl" for="rpA">Si fattura a</label><select class="campo" id="rpA"><option>Gruppo Cimbali</option><option>Illy</option></select></div>
+        <div><label class="lbl" for="rpImp">Importo riconosciuto € <span class="sub">(se lo sai già; se no dopo)</span></label><div class="euro"><input type="text" inputmode="decimal" id="rpImp" placeholder="0,00"><span>€</span></div></div>
+        <div><label class="lbl" for="rpPratica">N. pratica sul portale <span class="sub">(facoltativo)</span></label><input class="campo" type="text" id="rpPratica"></div>
+      </div>
+      <div class="azioni"><button class="btn ok" data-a="confPortale">Conferma</button><button class="link" data-a="noPortale">Lascia stare</button></div></div>` : ''}
     <details class="card" style="border-left-color:var(--line)"><summary style="cursor:pointer;font-weight:700">Tutte le risposte del rapportino</summary>
       <dl class="tutto">${r.risposte.map(x => `<dt>${esc(x.t)}</dt><dd>${/^https?:\/\//.test(x.v) ? `<a href="${esc(x.v)}" target="_blank" rel="noopener">apri</a>` : esc(x.v)}</dd>`).join('')}</dl></details>`;
   }
@@ -1085,7 +1171,7 @@ async function cerca() {
   finally { $('busy').classList.remove('on'); $('busy').textContent = 'Salvo…'; render(); }
 }
 async function apri(n, da) {
-  C.da = da; C.rap = null; C.modifica = false; C.annulla = false; V.vista = 'rap'; render(); window.scrollTo(0, 0);
+  C.da = da; C.rap = null; C.modifica = false; C.annulla = false; C.portale = false; V.vista = 'rap'; render(); window.scrollTo(0, 0);
   try { C.rap = await run('uffRapportino', K, Number(n)); } catch (e) { toast(errMsg(e), 'err'); V.vista = da === 'mese' ? 'mese' : 'cerca'; }
   render();
 }
@@ -1121,6 +1207,22 @@ document.addEventListener('click', async ev => {
   if (a === 'ricarica') { document.body.style.opacity = '.5'; try { location.reload(); } catch (e) { location.href = location.href; } return; }
   if (a === 'vaiEssse') { V.vista = 'essse'; return render(); }
   if (a === 'vaiMag') { V.vista = 'mag'; return render(); }
+  if (a === 'vaiPortale') { V.vista = 'portale'; return render(); }
+  if (a === 'poCarica') { PO.dati = null; return caricaPortale(); }
+  if (a === 'poMese') { PO.mese = spostaMese(PO.mese, Number(b.dataset.d)); return render(); }
+  if (a === 'poNuovo') { PO.form = { id: '', data: PO.dati.oggi, tipo: PO.dati.tipi[0], cliente: '', loc: '', tec: D.chi && PO.dati.tecnici.includes(D.chi) ? D.chi : '', ditta: '', pratica: '', a: PO.dati.a[0], importo: null, note: '' }; render(); const c = $('pCli'); if (c) c.focus(); return; }
+  if (a === 'poApri') { const r = PO.dati.righe.find(x => x.id === b.dataset.v); if (r) { PO.form = Object.assign({}, r); PO.mese = r.data.slice(0, 7); render(); window.scrollTo(0, 0); } return; }
+  if (a === 'poChiudi') { PO.form = null; return render(); }
+  if (a === 'poFisso') { $('pImp').value = String(b.dataset.v).replace('.', ','); return; }
+  if (a === 'poCopia') return copiaTesto(poRiepilogo());
+  if (a === 'poSalva') {
+    const d = { id: PO.form.id, data: $('pData').value, tipo: $('pTipo').value, cliente: $('pCli').value, loc: $('pLoc').value, tec: $('pTec').value, ditta: $('pDitta').value,
+      pratica: $('pPratica').value, a: $('pA').value, importo: $('pImp').value, note: $('pNote').value };
+    if (!d.cliente.trim()) { toast('Scrivi il cliente.', 'err'); return $('pCli').focus(); }
+    return poRun('uffPortaleSalva', [d], r => { const L = PO.dati.righe, i = L.findIndex(x => x.id === r.id); if (i >= 0) L[i] = r; else L.push(r); PO.form = null; PO.mese = r.data.slice(0, 7); toast(i >= 0 ? 'Salvato' : 'Aggiunto', 'ok'); });
+  }
+  if (a === 'poFatt') return poRun('uffPortaleFatturato', [b.dataset.v.split(','), true], R => { R.forEach(r => { const i = PO.dati.righe.findIndex(x => x.id === r.id); if (i >= 0) PO.dati.righe[i] = r; }); toast('Segnati fatturati', 'ok'); });
+  if (a === 'poElimina') { if (!confirm('Eliminare questo intervento del portale?')) return; const id = PO.form.id; return poRun('uffPortaleElimina', [id], () => { PO.dati.righe = PO.dati.righe.filter(x => x.id !== id); PO.form = null; toast('Eliminato', 'ok'); }); }
   if (a === 'magCarica') { G.dati = null; return caricaMag(); }
   if (a === 'magApri') { G.aperta = G.aperta === b.dataset.v ? null : b.dataset.v; return render(); }
   if (a === 'magFiltro') { G.stato = b.dataset.v; return render(); }
@@ -1171,6 +1273,12 @@ document.addEventListener('click', async ev => {
   if (a === 'annullaMod') { C.modifica = false; return render(); }
   if (a === 'chiediAnnulla') { C.annulla = true; render(); const m = $('mMotivo'); if (m) m.focus(); return; }
   if (a === 'noAnnulla') { C.annulla = false; return render(); }
+  if (a === 'chiediPortale') { C.portale = true; C.annulla = false; return render(); }
+  if (a === 'noPortale') { C.portale = false; return render(); }
+  if (a === 'confPortale') {
+    const d = { tipo: $('rpTipo').value, a: $('rpA').value, importo: $('rpImp').value, pratica: $('rpPratica').value };
+    C.portale = false; await salvaRap('uffPassaPortale', [d], 'Spostato nella scheda Portale Cimbali'); PO.dati = null; return;
+  }
   if (a === 'salvaMod') {
     if ((C.rap.stato === 'Inviata' || C.rap.stato === 'Da correggere') && !confirm('La proforma è già stata inviata: dopo la correzione andrà rimandata. Salvo?')) return;
     const campi = { lavoro: $('mLavoro').value, tempo: $('mTempo').value, pezzi: $('mPezzi').value, note: $('mNote').value, ditta: $('mDitta').value };
@@ -1440,7 +1548,7 @@ document.addEventListener('click', async ev => {
     return fatto(await salva('uffSalvaIncasso', [g.occ[0].n, v], 'Importo salvato'));
   }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
+document.addEventListener('change', ev => { if (ev.target.id === 'pCli' && PO.dati && $('pLoc') && !$('pLoc').value.trim()) { const c = PO.dati.clienti.find(x => x.n === ev.target.value.trim()); if (c) $('pLoc').value = c.l || ''; } if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
 document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); if (ev.target.id === 'gTesto' && G.dati) { G.testo = ev.target.value; $('magLista').innerHTML = magLista(); } });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
@@ -1455,7 +1563,7 @@ function render() {
   if (!D) return;
   let html;
   try {
-    html = V.vista === 'wiz' ? vistaWiz() : V.vista === 'cerca' ? vistaCerca() : V.vista === 'crusc' ? vistaCruscotto() : V.vista === 'essse' ? vistaEssse() : V.vista === 'mag' ? vistaMag() : V.vista === 'rap' ? vistaRap() : vistaMese();
+    html = V.vista === 'wiz' ? vistaWiz() : V.vista === 'cerca' ? vistaCerca() : V.vista === 'crusc' ? vistaCruscotto() : V.vista === 'essse' ? vistaEssse() : V.vista === 'mag' ? vistaMag() : V.vista === 'portale' ? vistaPortale() : V.vista === 'rap' ? vistaRap() : vistaMese();
   } catch (e) {   // 14/12: mai pagina vuota, si vede l'errore e si torna indietro
     console.error(e);
     if (V.vista === 'crusc') Q.mese = (Q.dati && Q.dati.oggi) || Q.mese;
