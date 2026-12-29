@@ -495,13 +495,15 @@ h2.big{font-family:var(--font-heading);font-weight:600;font-size:38px;margin:4px
    RAPPORTINO – app per i tecnici (v0.1)
    ============================================================ */
 const APPS = [
-  { k: 'caffe', n: 'Macchina caffè' }, { k: 'macinino', n: 'Macinino' }, { k: 'lavatazze', n: 'Lavatazze' },
-  { k: 'addolcitore', n: 'Addolcitore' }, { k: 'ghiaccio', n: 'Produttore di ghiaccio' }
+  { k: 'caffe', n: 'Macchina caffè' }, { k: 'macinino', n: 'Macinino' },
+  // 29/12: secondo macinino, solo se il tecnico lo aggiunge (sul bollettino Segafredo ha la sua riga «Macinino 2»)
+  { k: 'macinino2', n: 'Macinino 2', extra: true, dopo: 'macinino' },
+  { k: 'lavatazze', n: 'Lavatazze' }, { k: 'addolcitore', n: 'Addolcitore' }, { k: 'ghiaccio', n: 'Produttore di ghiaccio' }
 ];
 const INTERVENTI = ['Installazione', 'Ritiro', 'Revisione', 'Manutenzione', 'Nessun lavoro sui macchinari'];
 const RITIRO = 'Ritiro';
 // macchine del locale (0.319): ogni rapportino dal cliente dice su quali macchine si è lavorato; i pezzi vanno a una macchina
-const TIPO_APP = { caffe: 'Macchina caffè', macinino: 'Macinino', lavatazze: 'Lavatazze', addolcitore: 'Addolcitore', ghiaccio: 'Produttore di ghiaccio' };
+const TIPO_APP = { caffe: 'Macchina caffè', macinino: 'Macinino', macinino2: 'Macinino', lavatazze: 'Lavatazze', addolcitore: 'Addolcitore', ghiaccio: 'Produttore di ghiaccio' };
 const MACC_GEN = 'G';   // pezzo «generale / impianto» (non di una macchina)
 // 29/12: cosa è successo a ogni macchina (per tutte le torrefazioni): ci ho lavorato / installata oggi / ritirata
 const MOVIMENTI = [['lavoro', 'Ci ho lavorato'], ['installata', 'Installata oggi'], ['ritirata', 'Ritirata']];
@@ -761,7 +763,8 @@ function missingFor(sc, s = S) {
   if (sc === 'apparecchi') {
     const inst = s.intervento === 'Installazione';
     APPS.forEach(a => {
-      const x = s.apps[a.k], n = a.n.toLowerCase();
+      const x = s.apps[a.k] || blankApp(), n = a.n.toLowerCase();
+      if (a.extra && x.on !== true) return;
       if (x.on === null) add('app_' + a.k, n + ' (sì o no)');
       else if (x.on && s.intervento === RITIRO) {
         if (!x.rMatricola.trim()) add('rmat_' + a.k, 'matricola ritirato ' + n);
@@ -805,6 +808,7 @@ function missingFor(sc, s = S) {
 const $app = document.getElementById('app');
 // 27/11: niente più «Contanti» per i privati, anche nelle bozze iniziate prima
 function fixPag_() {
+  if (S.apps) APPS.forEach(a => { if (!S.apps[a.k]) S.apps[a.k] = blankApp(); });   // bozze di prima del secondo macinino
   if (S.torref === 'Privato' && S.pag !== 'Vuole fattura') S.pag = 'Vuole fattura';
   if (S.oTorref === 'Privato' && S.oPag !== 'Vuole fattura') S.oPag = 'Vuole fattura';
 }
@@ -1310,10 +1314,17 @@ function vApparecchi(bad) {
   const inst = S.intervento === 'Installazione', rit = S.intervento === RITIRO;
   let h = `<div class="pad" style="gap:12px;padding-top:20px"><p style="margin:0 0 4px;font-size:17px;color:var(--color-neutral-800)">${rit ? 'Cosa hai ritirato? Rispondi per tutti e cinque.' : 'Ci hai lavorato? ' + (inst ? 'Con l\'installazione indica sia l\'apparecchio installato sia quello ritirato.' : 'Rispondi per tutti e cinque.')}</p>`;
   APPS.forEach(a => {
-    const x = S.apps[a.k], k = a.k, on = x.on === true, no = x.on === false;
+    const x = S.apps[a.k] || blankApp(), k = a.k, on = x.on === true, no = x.on === false;
+    // secondo macinino: compare solo se il primo è «Sì/Ritirato»; si aggiunge con un tasto e si toglie con «Togli»
+    if (a.extra) {
+      const primo = S.apps[a.dopo] || {};
+      if (primo.on !== true) return;
+      if (!on) { h += `<button class="big-btn sec2" data-a="app-on" data-v="${k}|1" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:-4px">${SVG.plus(24)}C'è un secondo macinino</button>`; return; }
+    }
+    const testa = a.extra ? `<button class="opt tall" data-a="app-on" data-v="${k}|0">Togli</button>` : null;
     if (rit) {
       h += `<div id="q-app_${k}" class="card ${bad.has('app_' + k) ? 'bad' : on ? 'on' : ''}${QS.first === 'app_' + k ? ' q next' : ''}"><div class="card-h"><div class="card-t">${a.n}</div>
-        <div class="grid2"><button class="opt tall ${no ? 'on' : ''}" data-a="app-on" data-v="${k}|0">No</button><button class="opt tall ${on ? 'on' : ''}" data-a="app-on" data-v="${k}|1">Ritirato</button></div></div>`;
+        ${testa || `<div class="grid2"><button class="opt tall ${no ? 'on' : ''}" data-a="app-on" data-v="${k}|0">No</button><button class="opt tall ${on ? 'on' : ''}" data-a="app-on" data-v="${k}|1">Ritirato</button></div>`}</div>`;
       if (on) h += `<div class="card-b">${x.prefilled ? '<div class="info">Dati dall\'ultimo intervento. Controlla che corrispondano alla targhetta.</div>' : ''}
         <div><div class="lbl">Tipo / modello ritirato</div><input class="inp" value="${esc(x.rModello)}" data-b="apps.${k}.rModello"></div>
         <div class="split"><div id="q-rmat_${k}" class="${qCls('rmat_' + k)} ${bad.has('rmat_' + k) ? 'bad' : ''}"><div class="lbl">Matricola</div><input class="inp mono" value="${esc(x.rMatricola)}" data-b="apps.${k}.rMatricola"></div>
@@ -1323,7 +1334,7 @@ function vApparecchi(bad) {
       return;
     }
     h += `<div id="q-app_${k}" class="card ${bad.has('app_' + k) ? 'bad' : on ? 'on' : ''}${QS.first === 'app_' + k ? ' q next' : ''}"><div class="card-h"><div class="card-t">${a.n}</div>
-      <div class="grid2"><button class="opt tall ${no ? 'on' : ''}" data-a="app-on" data-v="${k}|0">No</button><button class="opt tall ${on ? 'on' : ''}" data-a="app-on" data-v="${k}|1">Sì</button></div></div>`;
+      ${testa || `<div class="grid2"><button class="opt tall ${no ? 'on' : ''}" data-a="app-on" data-v="${k}|0">No</button><button class="opt tall ${on ? 'on' : ''}" data-a="app-on" data-v="${k}|1">Sì</button></div>`}</div>`;
     if (on) {
       h += `<div class="card-b">${x.prefilled ? '<div class="info">Dati dall\'ultimo intervento. Controlla che corrispondano alla targhetta.</div>' : ''}
         ${inst ? '<div class="sub-t">Installato</div>' : ''}
@@ -1600,7 +1611,7 @@ function sezioni() {
   sec('Cliente', 'cliente', cli);
   if (steps().includes('apparecchi')) {
     const inst = S.intervento === 'Installazione';
-    sec('Apparecchi', 'apparecchi', APPS.map(a => {
+    sec('Apparecchi', 'apparecchi', APPS.filter(a => !a.extra || (S.apps[a.k] || {}).on === true).map(a => {
       const x = S.apps[a.k];
       if (x.on === null) return { k: a.n, v: 'Sì o no?', cls: 'miss', miss: true };
       if (!x.on) return { k: a.n, v: 'No', cls: 'dim', miss: false };
@@ -1880,7 +1891,9 @@ const A = {
     const pc = S.cliente && S.cliente.parco && S.cliente.parco[k];
     if (a.on && pc && S.intervento === RITIRO) { if (!a.rMatricola) Object.assign(a, { rModello: pc.modello || '', rMatricola: pc.matricola || '', rData: pc.data || '', rNone: false, prefilled: true }); }
     else if (a.on && pc && !a.matricola && S.intervento !== 'Installazione') Object.assign(a, { modello: pc.modello || '', matricola: pc.matricola || '', data: pc.data || '', prefilled: true });
-    S.apps[k] = a; set({});
+    S.apps[k] = a;
+    if (k === 'macinino' && !a.on && S.apps.macinino2) S.apps.macinino2 = blankApp();
+    set({});
   },
   'rit-none': k => { S.apps[k].rNone = !S.apps[k].rNone; set({}); },
   // lavoro
