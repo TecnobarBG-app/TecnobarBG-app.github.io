@@ -502,7 +502,10 @@ const INTERVENTI = ['Installazione', 'Ritiro', 'Revisione', 'Manutenzione', 'Nes
 const RITIRO = 'Ritiro';
 // macchine del locale (0.319): ogni rapportino dal cliente dice su quali macchine si è lavorato; i pezzi vanno a una macchina
 const TIPO_APP = { caffe: 'Macchina caffè', macinino: 'Macinino', lavatazze: 'Lavatazze', addolcitore: 'Addolcitore', ghiaccio: 'Produttore di ghiaccio' };
-const MACC_GEN = 'G';   // pezzo «generale / impianto» (non di una macchina)   // ritiro senza installazione (0.11): si compilano solo i dati del ritirato
+const MACC_GEN = 'G';   // pezzo «generale / impianto» (non di una macchina)
+// 29/12: cosa è successo a ogni macchina (per tutte le torrefazioni): ci ho lavorato / installata oggi / ritirata
+const MOVIMENTI = [['lavoro', 'Ci ho lavorato'], ['installata', 'Installata oggi'], ['ritirata', 'Ritirata']];
+const movTxt = m => m === 'installata' ? 'installata oggi' : m === 'ritirata' ? 'ritirata' : '';   // ritiro senza installazione (0.11): si compilano solo i dati del ritirato
 const NESSUN = 'Nessun lavoro sui macchinari';
 const FRASI = ['Spellicolatura macchinari', 'Collaudo macchinari', 'Decalcificazione', 'Controllo perdite'];
 const LABEL = { cliente: 'Dati cliente', apparecchi: 'Apparecchi', macchine: 'Macchine', lavoro: 'Lavoro e pezzi', chiusura: 'Ricevuta e timbro', macchina: 'Macchina', verifiche: 'Verifiche', riepilogo: 'Riepilogo' };
@@ -588,7 +591,9 @@ let AUTH = store.get(K_AUTH); // { pin, tecnico }
 let S = initState();
 let UI = { phase: 'avvio', err: '', tecnici: [], pinTmp: '', sending: false, geo: '', dupOk: {}, confAnnulla: false, ric: null, confScarta: '' };
 
-function ftVuoto() { return { nome: '', id: '', ind: '', sdi: '', tel: '', uff: false, gia: false }; }
+function ftVuoto() { return { nome: '', id: '', ind: '', sdi: '', tel: '', uff: false, gia: false, paga: '' }; }
+// 28/12: come paga il privato (serve all'ufficio per la fattura su Datev). Se è già cliente, Datev lo sa già.
+const MODI_PAGA = ['Contanti', 'POS / carta', 'Bonifico'];
 function blankApp() { return { on: null, modello: '', matricola: '', data: '', rNone: false, rModello: '', rMatricola: '', rData: '', prefilled: false }; }
 function oggi() { return D ? D.oggi : new Date().toISOString().slice(0, 10); }
 function initState() {
@@ -720,10 +725,17 @@ function candidatiMacc() {
   const add = m => { const mk = key(m.matr); if (mk && mk.length >= 3 && visti.has(mk)) return; if (mk && mk.length >= 3) visti.add(mk); out.push(m); };
   if (steps().includes('apparecchi')) APPS.forEach(a => {
     const x = S.apps[a.k]; if (!x || !x.on) return;
-    const rit = S.intervento === RITIRO, matr = String((rit ? x.rMatricola : x.matricola) || '').trim();
-    if (!matr) return;
-    const ex = lista.find(m => key(m.matr) === key(matr));
-    add(ex ? Object.assign({}, ex, { k: 'id:' + ex.id }) : { k: 'ap:' + a.k, id: '', tipo: TIPO_APP[a.k], marca: (rit ? x.rModello : x.modello) || '', matr: matr.toUpperCase(), data: (rit ? x.rData : x.data) || '' });
+    const rit = S.intervento === RITIRO, inst = S.intervento === 'Installazione';
+    const metti = (matr, marca, data, k, mov) => {
+      matr = String(matr || '').trim(); if (!matr) return;
+      const ex = lista.find(m => key(m.matr) === key(matr));
+      add(ex ? Object.assign({}, ex, { k: 'id:' + ex.id, mov, daApp: true }) : { k, id: '', tipo: TIPO_APP[a.k], marca: marca || '', matr: matr.toUpperCase(), data: data || '', mov, daApp: true });
+    };
+    if (rit) metti(x.rMatricola, x.rModello, x.rData, 'apr:' + a.k, 'ritirata');
+    else {
+      metti(x.matricola, x.modello, x.data, 'ap:' + a.k, inst ? 'installata' : 'lavoro');
+      if (inst && !x.rNone) metti(x.rMatricola, x.rModello, x.rData, 'apr:' + a.k, 'ritirata');
+    }
   });
   const cid = S.cliente && !S.cliente.nuovo ? S.cliente.id : '';
   if (cid) lista.filter(m => m.cli === cid).forEach(m => add(Object.assign({}, m, { k: 'id:' + m.id })));
@@ -1130,6 +1142,7 @@ function componiFattura(f) {
   // 27/11: cliente già fatturato in passato, i dati li ha l'ufficio (il backoffice mostra gli ultimi usati)
   if (f.gia) return ['DATI GIÀ IN UFFICIO: cliente già fatturato'].concat(f.nome.trim() ? ['Nome: ' + f.nome.trim()] : []).join('\n');
   if (f.uff) r.push('DA COMPLETARE IN UFFICIO: il cliente non aveva i dati');
+  if (f.paga) r.push('Pagamento: ' + f.paga);
   if (f.nome.trim()) r.push('Nome: ' + f.nome.trim());
   if (!f.uff && f.id.trim()) r.push('P.IVA o C.F.: ' + f.id.trim().toUpperCase());
   if (!f.uff && f.ind.trim()) r.push('Indirizzo: ' + f.ind.trim());
@@ -1142,6 +1155,7 @@ function ftMancanti(f, testo) {
   if (!f || (!f.uff && !f.nome && !f.id && !f.ind && !f.sdi && !f.tel)) return String(testo || '').trim() ? [] : ['dati per la fattura'];
   const m = [];
   if (!f.nome.trim()) m.push(f.uff ? 'nome del cliente' : 'nome o ragione sociale');
+  if (!f.paga) m.push('come paga (contanti, POS o bonifico)');
   if (f.uff) { if (!f.tel.trim()) m.push('telefono del cliente'); return m; }
   const id = idFiscale(f.id);
   if (id.tipo !== 'piva' && id.tipo !== 'cf') m.push('P.IVA o codice fiscale');
@@ -1170,14 +1184,16 @@ function vDatiFattura(k, testo) {
   const btnGia = `<button class="big-btn sec2" data-a="ft-gia" data-v="${k}" style="margin-top:8px;min-height:52px;font-size:18px">${f.gia ? 'No, scrivo i dati' : 'Abbiamo già i suoi dati in ufficio'}</button>`;
   if (f.gia) return `<div class="lbl">Dati per la fattura</div><div><div class="info">Cliente già fatturato in passato: l'ufficio usa i dati che ha già. Controlla solo che il nome sia giusto.</div>`
     + campo('nome', 'Nome o ragione sociale') + btnGia + '</div>';
+  const paga = `<div style="margin-top:14px"><div class="lbl" style="font-size:16px;margin-bottom:6px">Come paga?</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${MODI_PAGA.map(p => opt(f.paga === p, 'ft-paga', k + '|' + p, p, 'sm')).join('')}</div></div>`;
   if (f.uff) return `<div class="lbl">Dati per la fattura</div><div><div class="info">Il cliente non ha i dati: scrivi almeno il nome e il telefono, l'ufficio lo richiama.</div>`
-    + campo('nome', 'Nome o ragione sociale') + campo('tel', 'Telefono del cliente', 'type="tel" inputmode="tel"') + btnUff + '</div>';
+    + campo('nome', 'Nome o ragione sociale') + campo('tel', 'Telefono del cliente', 'type="tel" inputmode="tel"') + paga + btnUff + '</div>';
   return `<div class="lbl">Dati per la fattura</div><div>` + campo('nome', 'Nome o ragione sociale')
     + `<div style="margin-top:10px"><div class="lbl" style="font-size:16px;margin-bottom:6px">Partita IVA o codice fiscale</div>
       <input class="inp mono" value="${esc(f.id)}" data-b="${k}.id" autocomplete="off"><div id="p-${k}Id">${msgId(f.id)}</div></div>`
     + campo('ind', 'Indirizzo <span>(via, numero, CAP, comune)</span>')
     + campo('sdi', 'Codice SDI o PEC <span>(se lo sa)</span>', 'autocapitalize="characters"')
-    + campo('tel', 'Telefono <span>(facoltativo, utile all\'ufficio)</span>', 'type="tel" inputmode="tel"') + btnGia + btnUff + '</div>';
+    + campo('tel', 'Telefono <span>(facoltativo, utile all\'ufficio)</span>', 'type="tel" inputmode="tel"') + paga + btnGia + btnUff + '</div>';
 }
 
 // Dati per la fattura: controllo leggero (non blocca). Scrivere "verifica in ufficio" sembra compilato ma non lo è:
@@ -1336,9 +1352,11 @@ function vApparecchi(bad) {
 /* ---------- Macchine del locale (0.319) ---------- */
 function vMacchine(bad) {
   const cand = candidatiMacc(), sel = k => (S.macc || []).some(m => m.k === k);
-  let h = `<div class="pad" style="gap:14px;padding-top:20px"><p style="margin:0;font-size:17px;color:var(--color-neutral-800)">Su quali macchine hai lavorato? Toccale tutte, anche più di una. Serve a tenere lo storico dei ricambi di ogni macchina (resta solo a noi: non va sui documenti delle torrefazioni).</p>`;
-  let lista = cand.map(m => `<button class="macc-it ${sel(m.k) ? 'on' : ''}" data-a="macc-tg" data-v="${esc(m.k)}"><span class="ck">${sel(m.k) ? SVG.check(20, 3) : ''}</span>
-    <span class="t"><b>${esc(maccNome(m))}</b><small>${m.matr ? 'matr. ' + esc(String(m.matr).toUpperCase()) : 'matricola non scritta'}${m.nuova ? ' · nuova' : ''}</small></span></button>`).join('');
+  let h = `<div class="pad" style="gap:14px;padding-top:20px"><p style="margin:0;font-size:17px;color:var(--color-neutral-800)">Tocca tutte le macchine su cui hai lavorato, che hai <b>installato</b> o che hai <b>ritirato</b>. Sotto ognuna scegli cosa è successo. Serve allo storico delle macchine (resta solo a noi: non va sui documenti delle torrefazioni).</p>`;
+  const scelta = k => (S.macc || []).find(m => m.k === k);
+  let lista = cand.map(m => { const s = scelta(m.k); return `<div class="pz-wrap"><button class="macc-it ${s ? 'on' : ''}" data-a="macc-tg" data-v="${esc(m.k)}"><span class="ck">${s ? SVG.check(20, 3) : ''}</span>
+    <span class="t"><b>${esc(maccNome(m))}</b><small>${m.matr ? 'matr. ' + esc(String(m.matr).toUpperCase()) : 'matricola non scritta'}${m.nuova ? ' · nuova' : ''}</small></span></button>
+    ${s ? `<div class="pz-macc">${MOVIMENTI.map(([v, l]) => `<button class="chip ${(s.mov || 'lavoro') === v ? 'on' : ''}" data-a="macc-mov" data-v="${esc(m.k)}|${v}">${l}</button>`).join('')}</div>` : ''}</div>`; }).join('');
   if (!cand.length) lista = `<div class="empty">${S.cliente && S.cliente.nuovo ? 'Locale nuovo: aggiungi le macchine su cui hai lavorato.' : 'Nessuna macchina registrata per questo locale: aggiungi quelle su cui hai lavorato.'}</div>`;
   h += blk(bad, 'macc', `<div class="grid1" style="gap:8px">${lista}</div>`);
   const n = S.maccNuova;
@@ -1350,9 +1368,11 @@ function vMacchine(bad) {
       <div class="split"><div><div class="lbl">Matricola <span>(o «non leggibile»)</span></div><input class="inp mono" value="${esc(n.matr)}" data-b="maccNuova.matr"></div>
         <div><div class="lbl">Data targhetta</div><input class="inp month" type="month" value="${esc(n.data)}" data-b="maccNuova.data"></div></div>
       ${doppia ? `<div class="info">Questa matricola è già registrata${doppia.cliNome ? ' da «' + esc(doppia.cliNome) + '»' : ''}: va bene, se la macchina è stata spostata qui l'ufficio la trova collegata a questo locale.</div>` : ''}
+      <div><div class="lbl">Cosa è successo a questa macchina?</div><div class="grid2">${MOVIMENTI.map(([v, l]) => opt((n.mov || 'lavoro') === v, 'macc-nmov', v, l, 'sm')).join('')}</div></div>
       <div><div class="lbl">Foto della targhetta <span>(facoltativa)</span></div>${vFoto('macc_' + n.k, 'Fotografa la targhetta')}</div>
       <div class="grid2"><button class="opt sm" data-a="macc-nannulla">Annulla</button><button class="opt sm on" data-a="macc-nok">Aggiungi</button></div></div></div>`);
-  } else h += `<button class="big-btn sec2" data-a="macc-nuova" style="display:flex;align-items:center;justify-content:center;gap:8px">${SVG.plus(24)}Aggiungi una macchina</button>`;
+  } else h += `<button class="big-btn sec2" data-a="macc-nuova" style="display:flex;align-items:center;justify-content:center;gap:8px">${SVG.plus(24)}Aggiungi una macchina</button>
+    <div style="font-size:15px;color:var(--color-neutral-800);margin-top:-6px">Anche la macchina che hai ritirato, se non è nell'elenco.</div>`;
   h += `<button class="opt row ${S.maccNessuna ? 'on' : ''}" data-a="macc-nessuna" style="font-size:18px">Nessuna macchina in particolare${S.maccNessuna ? SVG.check(22, 3) : ''}</button>
     <div style="font-size:15px;color:var(--color-neutral-800)">Per esempio: solo impianto, tubi, consegna di un pezzo.</div>`;
   return h + `</div>`;
@@ -1601,7 +1621,7 @@ function sezioni() {
     else if (!(S.macc || []).length) rows.push({ k: 'Macchine', v: 'Su quali macchine hai lavorato?', cls: 'miss', miss: true });
     (S.macc || []).forEach(m => {
       const pz = S.pezzi.filter(p => S.macc.length === 1 || p.m === m.k).map(p => p.q + ' × ' + p.n);
-      rows.push({ k: maccNome(m), v: (m.matr ? 'matr. ' + String(m.matr).toUpperCase() : 'matricola non scritta') + (m.nuova ? ' · nuova' : '') + (pz.length ? '\n' + pz.join('\n') : ''), cls: '', miss: false });
+      rows.push({ k: maccNome(m) + (movTxt(m.mov) ? ' (' + movTxt(m.mov) + ')' : ''), v: (m.matr ? 'matr. ' + String(m.matr).toUpperCase() : 'matricola non scritta') + (m.nuova ? ' · nuova' : '') + (pz.length ? '\n' + pz.join('\n') : ''), cls: '', miss: false });
     });
     if (multiMacc()) {
       const gen = S.pezzi.filter(p => p.m === MACC_GEN).map(p => p.q + ' × ' + p.n);
@@ -1807,7 +1827,7 @@ const A = {
     const st = steps(), dopo = st[st.indexOf(S.screen) + 1] || 'riepilogo';
     if (dopo === 'macchine' && !S.maccInit) {   // la prima volta: già spuntate le macchine degli apparecchi Segafredo
       S.maccInit = true;
-      candidatiMacc().filter(m => m.k.startsWith('ap:') || (steps().includes('apparecchi') && APPS.some(a => { const x = S.apps[a.k]; const mt = x && x.on ? (S.intervento === RITIRO ? x.rMatricola : x.matricola) : ''; return mt && key(mt) === key(m.matr); })))
+      candidatiMacc().filter(m => m.daApp)
         .forEach(m => { if (!S.macc.some(x => x.k === m.k)) S.macc.push(Object.assign({}, m)); });
     }
     set({ screen: dopo }); const mn = document.querySelector('.main'); if (mn) mn.scrollTop = 0;
@@ -1883,12 +1903,14 @@ const A = {
   'macc-nessuna': () => { const on = !S.maccNessuna; if (on) { S.macc = []; S.maccNuova = null; S.pezzi.forEach(p => { p.m = ''; }); } set({ maccNessuna: on }); },
   'macc-nuova': () => set({ maccNuova: { k: 'n' + Date.now().toString(36), tipo: '', marca: '', matr: '', data: '' }, maccNessuna: false }),
   'macc-ntipo': v => { S.maccNuova.tipo = v; set({}); },
+  'macc-nmov': v => { S.maccNuova.mov = v; set({}); },
+  'macc-mov': v => { const i = v.indexOf('|'), m = (S.macc || []).find(x => x.k === v.slice(0, i)); if (m) m.mov = v.slice(i + 1); set({}); },
   'macc-nannulla': () => { if (S.maccNuova) delete S.photos['macc_' + S.maccNuova.k]; set({ maccNuova: null }); },
   'macc-nok': () => {
     const n = S.maccNuova; if (!n) return;
     const manca = [!n.tipo && 'tipo', !String(n.marca || '').trim() && 'marca e modello', !String(n.matr || '').trim() && 'matricola (o «non leggibile»)'].filter(Boolean);
     if (manca.length) { alertBreve('Manca: ' + manca.join(', ') + '.'); return; }
-    S.macc.push({ k: n.k, id: '', nuova: true, tipo: n.tipo, marca: String(n.marca).trim(), matr: String(n.matr).trim().toUpperCase(), data: n.data || '' });
+    S.macc.push({ k: n.k, id: '', nuova: true, tipo: n.tipo, marca: String(n.marca).trim(), matr: String(n.matr).trim().toUpperCase(), data: n.data || '', mov: n.mov || 'lavoro' });
     set({ maccNuova: null, maccNessuna: false });
   },
   'pz-dec': i => { if (S.pezzi[i].q > 1) S.pezzi[i].q--; else S.pezzi.splice(i, 1); set({}); },
@@ -1912,6 +1934,7 @@ const A = {
   'ft-uff': k => { S[k].uff = !S[k].uff; S[k].gia = false; aggiornaFattura(); set({}); },
   'extra-add': () => { S.extra = (S.extra || []).concat([{ d: '', e: '' }]); salvaBozza(); render(); },
   'extra-del': i => { S.extra = (S.extra || []).filter((_, j) => j !== Number(i)); salvaBozza(); render(); },
+  'ft-paga': v => { const i = v.indexOf('|'), k = v.slice(0, i); if (!S[k]) S[k] = ftVuoto(); S[k].paga = v.slice(i + 1); aggiornaFattura(); set({}); },
   'ft-gia': k => {
     if (!S[k].gia) { UI.popup = 'gia'; UI.popK = k; render(); return; }   // prima di attivarlo chiede conferma
     S[k].gia = false; aggiornaFattura(); set({});
@@ -2327,7 +2350,7 @@ function macchineInvio() {
   const dove = p => lista.length === 0 ? MACC_GEN : lista.length === 1 ? lista[0].k : (p.m || MACC_GEN);
   return {
     nessuna: !lista.length,
-    lista: lista.map(m => ({ k: m.k, id: m.id || '', tipo: m.tipo || '', marca: m.marca || '', matr: String(m.matr || '').toUpperCase(), data: m.data || '', nuova: !!m.nuova, foto: (S.photos['macc_' + m.k] || {}).url || '' })),
+    lista: lista.map(m => ({ k: m.k, id: m.id || '', tipo: m.tipo || '', marca: m.marca || '', matr: String(m.matr || '').toUpperCase(), data: m.data || '', nuova: !!m.nuova, mov: m.mov || 'lavoro', foto: (S.photos['macc_' + m.k] || {}).url || '' })),
     pezzi: S.pezzi.map(p => ({ n: p.n, q: p.q, m: dove(p) }))
   };
 }
