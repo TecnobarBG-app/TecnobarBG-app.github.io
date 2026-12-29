@@ -755,7 +755,7 @@ function missingFor(sc, s = S) {
   if (sc === 'cliente') {
     if (!s.cliente) add('locale', 'locale');
     if (!s.torref || (s.torref === 'Altre' && !s.torrNome)) add('torref', 'torrefazione');
-    if (s.torref === 'Segafredo') { if (!s.firmatario.trim()) add('firmatario', 'chi firma'); if (!s.intervento) add('intervento', 'tipo d\'intervento'); }
+    if (s.torref === 'Segafredo') { if (!s.intervento) add('intervento', 'tipo d\'intervento'); }   // 29/12: «chi firma» solo alla fine («Chi ha ricevuto»)
     if (s.torref === 'Privato') { if (!s.pag) add('pag', 'pagamento'); if (s.pag === 'Contanti' && !String(s.importo || '').trim()) add('importo', 'importo incassato'); if (s.pag === 'Vuole fattura') { const fm = ftMancanti(s.ft, s.fattura); if (fm.length) add('fattura', fm[0]); } const exKo = (s.extra || []).some(x => (String(x.d || '').trim() || String(x.e || '').trim()) && (!String(x.d || '').trim() || !(numIt(x.e) > 0))); if (exKo) add('extra', 'extra: scrivi cosa e quanto'); }
     if (s.torref === 'Altre' && !s.ditta) add('ditta', 'ditta');
     if (!s.localita || (s.localita.altra && !String(s.localita.libera || '').trim())) add('localita', 'località');
@@ -1269,7 +1269,6 @@ function vCliente(bad) {
       : `<div id="q-ci"><div class="lbl">Codice cliente Segafredo</div>
         <div class="prefix"><span>CI</span><input class="inp" id="in-ci" type="tel" inputmode="numeric" value="${esc(S.ci)}" data-b="ci" data-f="cifre" data-p="ciMsg"></div>
         <div id="p-ciMsg">${pCiMsg()}</div></div>`;
-    h += blk(bad, 'firmatario', `<div class="lbl">Nome di chi firma</div><input class="inp" value="${esc(S.firmatario)}" data-b="firmatario">`);
     h += blk(bad, 'intervento', `<div class="lbl">Tipo d'intervento</div><div class="grid2">${INTERVENTI.map(l => opt(S.intervento === l, 'intervento', l, l, 'tall')).join('')}</div>`);
   }
   if (S.torref === 'Privato') h += vPagamento(bad, false, S.pag, S.importo, S.fattura);
@@ -1522,7 +1521,7 @@ function vChiusura(bad) {
   let h = `<div class="pad">`;
   h += vFuori();
   h += blk(bad, 'ricevuto', `<div class="lbl">Chi ha ricevuto</div><input class="inp" value="${esc(S.ricevuto)}" data-b="ricevuto">
-    ${S.firmatario && S.ricevuto.trim() !== S.firmatario.trim() ? `<button class="chip" style="margin-top:8px" data-a="uguale-firma">Uguale a chi firma: ${esc(S.firmatario)}</button>` : ''}`);
+`);
   h += facolt('note', 'Note per l\'ufficio <b>(facoltative, il cliente non le vede)</b>', `<textarea class="ta" style="min-height:96px" data-b="note">${esc(S.note)}</textarea>`, !!S.note);
   let t = `<div class="lbl">Timbro del locale</div><div class="grid2" style="margin-bottom:12px">${opt(S.timbro === 'foto', 'timbro', 'foto', 'Foto del timbro')}${opt(S.timbro === 'firma', 'timbro', 'firma', 'Senza timbro: firma')}</div>`;
   if (S.timbro === 'foto') t += vFoto('timbro', 'Fotografa il timbro', true);
@@ -1603,7 +1602,7 @@ function sezioni() {
   if (S.torref === 'Segafredo') {
     const cc = (S.cliente && !S.cliente.nuovo && !S.ciSblocca && S.cliente.ci) || (/^\d{6}$/.test(S.ci) ? 'CI' + S.ci : '');
     cli.push(cc ? R('Codice cliente', cc) : { k: 'Codice cliente', v: S.ci ? 'CI' + S.ci + ' (incompleto: non verrà salvato)' : 'Lo completa l\'ufficio', cls: 'dim', miss: false });
-    cli.push(R('Chi firma', S.firmatario.trim()), R('Intervento', S.intervento));
+    cli.push(R('Intervento', S.intervento));
   }
   if (S.torref === 'Privato') { cli.push(R('Pagamento', S.pag), R('Importo', S.importo ? '€ ' + S.importo : '', S.pag === 'Contanti')); if (extraValidi().length) cli.push(R('Extra', extraValidi().map(x => `${x.d} – € ${x.e}`).join('\n'), extraKo())); if (S.pag === 'Vuole fattura') cli.push(rFt(S.ft, S.fattura)); }
   if (S.torref === 'Altre') cli.push(R('Ditta', S.ditta));
@@ -2464,7 +2463,8 @@ async function invia() {
     else Object.assign(r, {
       torrefazione: torrName(S.torref, S.torrNome), ditta: S.ditta, cliente: cliRec(S.cliente),
       ci: (S.cliente && !S.cliente.nuovo && !S.ciSblocca && S.cliente.ci ? S.cliente.ci.replace(/^CI/, '') : S.ci),
-      firmatario: S.firmatario, intervento: S.intervento, pag: S.pag, importo: S.importo, fattura: S.fattura,
+      // 29/12: Segafredo, chi firma = chi ha ricevuto (si chiede solo alla fine, prima della firma)
+      firmatario: S.torref === 'Segafredo' ? S.ricevuto.trim() : S.firmatario, intervento: S.intervento, pag: S.pag, importo: S.importo, fattura: S.fattura,
       localita: S.localita && !S.localita.altra ? S.localita.n : D.altraLoc, localitaLibera: S.localita && S.localita.altra ? S.localita.libera : '',
       apps, ricevuto: S.ricevuto, timbro: S.timbro, fotoTimbro, fuori: fuoriAttivo() ? S.fuori : ''
     });
