@@ -332,6 +332,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .facolt>div{padding:4px 14px 14px}
 .ftr .vai{display:block;margin:8px auto 0;background:none;border:0;color:var(--color-neutral-800);text-decoration:underline;font-size:15px;min-height:40px;font-family:inherit}
 .big-btn.manca{background:#b45309;border-color:#b45309}
+.big-btn.verde{background:#1f7a3d;border-color:#1f7a3d;min-height:64px;font-size:22px}
 .q.next.bad{outline:0}
 .hint{margin-top:6px;font-size:14px;color:var(--color-neutral-800)}
 .inp{width:100%;height:56px;padding:0 16px;font-size:18px;color:var(--color-text);background:#fff;border:2px solid var(--color-neutral-800);border-radius:0;outline:none;-webkit-appearance:none;appearance:none}
@@ -779,8 +780,8 @@ function missingFor(sc, s = S) {
     });
   }
   if (sc === 'macchine') {
-    if (s.maccNuova) add('maccNuova', 'conferma la macchina nuova (o annulla)');
-    else if (!(s.macc || []).length && !s.maccNessuna) add('macc', 'su quali macchine hai lavorato');
+    if (s.maccNuova && maccNuovaManca().length) add('maccNuova', 'macchina nuova: ' + maccNuovaManca().join(', '));   // 29/12: se è completa la salva «Avanti»
+    else if (!(s.macc || []).length && !s.maccNessuna && !s.maccNuova) add('macc', 'su quali macchine hai lavorato');
   }
   if (sc === 'lavoro') {
     if (!s.minutes && !(s.prima > 0)) add('tempo', 'tempo di lavoro'); if (!s.lavoro.trim()) add('lavoro', 'lavoro svolto');
@@ -1380,7 +1381,8 @@ function vMacchine(bad) {
       ${doppia ? `<div class="info">Questa matricola è già registrata${doppia.cliNome ? ' da «' + esc(doppia.cliNome) + '»' : ''}: va bene, se la macchina è stata spostata qui l'ufficio la trova collegata a questo locale.</div>` : ''}
       <div><div class="lbl">Cosa è successo a questa macchina?</div><div class="grid2">${MOVIMENTI.map(([v, l]) => opt((n.mov || 'lavoro') === v, 'macc-nmov', v, l, 'sm')).join('')}</div></div>
       <div><div class="lbl">Foto della targhetta <span>(facoltativa)</span></div>${vFoto('macc_' + n.k, 'Fotografa la targhetta')}</div>
-      <div class="grid2"><button class="opt sm" data-a="macc-nannulla">Annulla</button><button class="opt sm on" data-a="macc-nok">Aggiungi</button></div></div></div>`);
+      <button class="big-btn verde" data-a="macc-nok" style="display:flex;align-items:center;justify-content:center;gap:10px">${SVG.check(26, 3)} Salva questa macchina</button>
+      <button class="big-btn sec2" data-a="macc-nannulla" style="min-height:48px;font-size:18px">Annulla, non aggiungerla</button></div></div>`);
   } else h += `<button class="big-btn sec2" data-a="macc-nuova" style="display:flex;align-items:center;justify-content:center;gap:8px">${SVG.plus(24)}Aggiungi una macchina</button>
     <div style="font-size:15px;color:var(--color-neutral-800);margin-top:-6px">Anche la macchina che hai ritirato, se non è nell'elenco.</div>`;
   h += `<button class="opt row ${S.maccNessuna ? 'on' : ''}" data-a="macc-nessuna" style="font-size:18px">Nessuna macchina in particolare${S.maccNessuna ? SVG.check(22, 3) : ''}</button>
@@ -1534,6 +1536,16 @@ function vChiusura(bad) {
 
 /* ---------- Officina: macchina ---------- */
 // 29/12: macchine in sede (magazzino): in officina si sceglie da qui, così il magazzino si aggiorna da solo
+// 29/12: macchina nuova (schermata Macchine): cosa manca e salvataggio
+function maccNuovaManca() {
+  const n = S.maccNuova; if (!n) return [];
+  return [!n.tipo && 'tipo', !String(n.marca || '').trim() && 'marca e modello', !String(n.matr || '').trim() && 'matricola (o «non leggibile»)'].filter(Boolean);
+}
+function maccNuovaSalva() {
+  const n = S.maccNuova; if (!n) return;
+  S.macc.push({ k: n.k, id: '', nuova: true, tipo: n.tipo, marca: String(n.marca).trim(), matr: String(n.matr).trim().toUpperCase(), data: n.data || '', mov: n.mov || 'lavoro' });
+  S.maccNuova = null; S.maccNessuna = false;
+}
 function vSede() {
   const L = D.sede || [];
   if (!L.length) return '';
@@ -1834,6 +1846,8 @@ const A = {
   },
   'avanti-forza': () => { S.warned[S.screen] = true; A.avanti(true); },
   avanti: forza => {
+    // 29/12: macchina nuova compilata ma non salvata col suo tasto: la salvo io (i tecnici non vedevano «Aggiungi»)
+    if (S.screen === 'macchine' && S.maccNuova && !maccNuovaManca().length) maccNuovaSalva();
     const m = S.screen === 'verifiche' ? [] : missingFor(S.screen);   // verifiche: niente blocco, chiedo conferma sotto
     if (m.length && !forza) return A['vai-mancante']();
     // dal cliente senza pezzi: una volta chiedo se se li è dimenticati (capita di scriverli solo nella descrizione)
@@ -1937,11 +1951,10 @@ const A = {
   'macc-mov': v => { const i = v.indexOf('|'), m = (S.macc || []).find(x => x.k === v.slice(0, i)); if (m) m.mov = v.slice(i + 1); set({}); },
   'macc-nannulla': () => { if (S.maccNuova) delete S.photos['macc_' + S.maccNuova.k]; set({ maccNuova: null }); },
   'macc-nok': () => {
-    const n = S.maccNuova; if (!n) return;
-    const manca = [!n.tipo && 'tipo', !String(n.marca || '').trim() && 'marca e modello', !String(n.matr || '').trim() && 'matricola (o «non leggibile»)'].filter(Boolean);
+    if (!S.maccNuova) return;
+    const manca = maccNuovaManca();
     if (manca.length) { alertBreve('Manca: ' + manca.join(', ') + '.'); return; }
-    S.macc.push({ k: n.k, id: '', nuova: true, tipo: n.tipo, marca: String(n.marca).trim(), matr: String(n.matr).trim().toUpperCase(), data: n.data || '', mov: n.mov || 'lavoro' });
-    set({ maccNuova: null, maccNessuna: false });
+    maccNuovaSalva(); set({});
   },
   'pz-dec': i => { if (S.pezzi[i].q > 1) S.pezzi[i].q--; else S.pezzi.splice(i, 1); set({}); },
   'apri-pezzi': () => { set({ sheet: true, pezzoQ: '' }); setTimeout(() => { const i = document.getElementById('q-pezzo'); if (i) i.focus(); }, 80); },

@@ -927,7 +927,7 @@ function vistaPortale() {
   const attesa = PO.dati.righe.filter(r => r.importo == null);
   h += `<div class="mesebar"><button class="btn sec freccia" data-a="poMese" data-d="-1" aria-label="Mese prima">‹</button>
     <b style="font-size:20px;min-width:170px;text-align:center;flex:1">${esc(nomeMese(M))}</b><button class="btn sec freccia" data-a="poMese" data-d="1" aria-label="Mese dopo">›</button></div>
-    <p class="sub">Interventi Illy fatti sul portale Gruppo Cimbali (il rapportino non è nella nostra app). Entrano nel Cruscotto quando c'è l'importo riconosciuto. Importi IVA esclusa.</p>
+    <p class="sub">Interventi Illy riportati sul portale Gruppo Cimbali: arrivano dal tasto «Riportato sul portale Cimbali» del rapportino (Cerca rapportino) oppure si inseriscono qui a mano. Entrano nel Cruscotto quando c'è l'importo riconosciuto. Importi IVA esclusa.</p>
     <div class="azioni" style="margin:0 0 12px"><button class="btn" data-a="poNuovo">+ Intervento dal portale</button>${L.length ? '<button class="btn sec piccolo" data-a="poCopia">Copia riepilogo del mese</button>' : ''}</div>`;
   if (PO.form) h += poForm();
   if (attesa.length) h += `<div class="avviso" style="margin-bottom:12px"><b>${attesa.length} ${attesa.length === 1 ? 'intervento' : 'interventi'} in attesa dell'importo di Cimbali</b>: ${attesa.slice(0, 6).map(r => `<button class="link" data-a="poApri" data-v="${esc(r.id)}">${esc(poData(r.data))} ${esc(r.cliente)}</button>`).join(' · ')}${attesa.length > 6 ? ' …' : ''}</div>`;
