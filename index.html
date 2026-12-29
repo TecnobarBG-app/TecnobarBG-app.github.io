@@ -1375,9 +1375,10 @@ function vMacchine(bad) {
     const doppia = n.matr && String(n.matr).trim().length >= 3 ? ((D && D.macchine) || []).find(m => key(m.matr) === key(n.matr)) : null;
     h += blk(bad, 'maccNuova', `<div class="card on"><div class="card-h"><div class="card-t">Macchina da aggiungere</div></div><div class="card-b">
       <div><div class="lbl">Tipo</div><div class="grid2">${D.tipi.map(t => opt(n.tipo === t, 'macc-ntipo', t, t.replace(' (scrivilo in marca e modello)', ''), 'sm')).join('')}</div></div>
-      <div><div class="lbl">Marca e modello</div><input class="inp" value="${esc(n.marca)}" data-b="maccNuova.marca"></div>
-      <div class="split"><div><div class="lbl">Matricola <span>(o «non leggibile»)</span></div><input class="inp mono" value="${esc(n.matr)}" data-b="maccNuova.matr"></div>
+      <div><div class="lbl">Marca e modello</div><input class="inp" value="${esc(n.marca)}" data-b="maccNuova.marca" data-p="suggMagN"></div>
+      <div class="split"><div><div class="lbl">Matricola <span>(o «non leggibile»)</span></div><input class="inp mono" value="${esc(n.matr)}" data-b="maccNuova.matr" data-p="suggMagN"></div>
         <div><div class="lbl">Data targhetta</div><input class="inp month" type="month" value="${esc(n.data)}" data-b="maccNuova.data"></div></div>
+      <div id="p-suggMagN">${pSuggMagN()}</div>
       ${doppia ? `<div class="info">Questa matricola è già registrata${doppia.cliNome ? ' da «' + esc(doppia.cliNome) + '»' : ''}: va bene, se la macchina è stata spostata qui l'ufficio la trova collegata a questo locale.</div>` : ''}
       <div><div class="lbl">Cosa è successo a questa macchina?</div><div class="grid2">${MOVIMENTI.map(([v, l]) => opt((n.mov || 'lavoro') === v, 'macc-nmov', v, l, 'sm')).join('')}</div></div>
       <div><div class="lbl">Foto della targhetta <span>(facoltativa)</span></div>${vFoto('macc_' + n.k, 'Fotografa la targhetta')}</div>
@@ -1541,9 +1542,27 @@ function maccNuovaManca() {
   const n = S.maccNuova; if (!n) return [];
   return [!n.tipo && 'tipo', !String(n.marca || '').trim() && 'marca e modello', !String(n.matr || '').trim() && 'matricola (o «non leggibile»)'].filter(Boolean);
 }
+// 29/12 sera: macchina nuova dal cliente: se marca/modello o matricola somigliano a una macchina in sede la propongo
+// (con «Installata oggi» e campi vuoti mostro le prime del magazzino). Scelta = dati compilati + collegata a quella macchina
+function pSuggMagN() {
+  const n = S.maccNuova, L = D.sede || [];
+  if (!n || !L.length) return '';
+  if (n.id) { const m = L.find(x => x.id === n.id);
+    return m ? `<div class="info" style="margin-top:4px">${SVG.check(18, 3)} Dal magazzino: <b>${esc(m.tipo)} ${esc(m.marca)}</b> · matr. ${esc(m.matr)} <button class="btn2" data-a="magn-via" style="margin-left:6px">Non è lei</button></div>` : ''; }
+  const mq = key(n.matr), tq = String(n.marca || '').trim();
+  let res = [];
+  if (mq.length >= 3) res = L.filter(m => key(m.matr).includes(mq));
+  if (!res.length && tq.length >= 3) res = L.filter(m => match([m.marca, m.tipo].join(' '), tq));
+  let titolo = 'In magazzino c\'è già questa?';
+  if (!res.length && !mq && !tq && n.mov === 'installata') { res = L; titolo = 'Viene dal magazzino? Toccala e si compila da sola'; }
+  if (!res.length) return '';
+  const tot = res.length; res = res.slice(0, 4);
+  return `<div style="margin-top:4px"><div class="lbl" style="color:var(--color-accent-800)">${titolo}</div><div class="sugg">${res.map(m => `<button data-a="magn-sel" data-v="${esc(m.id)}"><span class="sn"><b>${esc(m.tipo)} ${esc(m.marca)} · ${esc(m.matr)}</b><small>${esc([m.torr, m.da ? 'da ' + m.da : '', m.sede].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>
+    ${tot > res.length ? `<div style="font-size:14px;color:var(--color-neutral-800);margin-top:4px">${tot} in magazzino: scrivi modello o matricola per cercare.</div>` : ''}</div>`;
+}
 function maccNuovaSalva() {
   const n = S.maccNuova; if (!n) return;
-  S.macc.push({ k: n.k, id: '', nuova: true, tipo: n.tipo, marca: String(n.marca).trim(), matr: String(n.matr).trim().toUpperCase(), data: n.data || '', mov: n.mov || 'lavoro' });
+  S.macc.push({ k: n.k, id: n.id || '', nuova: true, tipo: n.tipo, marca: String(n.marca).trim(), matr: String(n.matr).trim().toUpperCase(), data: n.data || '', mov: n.mov || 'lavoro' });
   S.maccNuova = null; S.maccNessuna = false;
 }
 function vSede() {
@@ -1948,6 +1967,15 @@ const A = {
   'macc-nuova': () => set({ maccNuova: { k: 'n' + Date.now().toString(36), tipo: '', marca: '', matr: '', data: '' }, maccNessuna: false }),
   'macc-ntipo': v => { S.maccNuova.tipo = v; set({}); },
   'macc-nmov': v => { S.maccNuova.mov = v; set({}); },
+  'magn-sel': v => {
+    const m = (D.sede || []).find(x => x.id === v), n = S.maccNuova; if (!m || !n) return;
+    const mm = String(m.data || '').match(/^(\d{2})\/(\d{4})$/);
+    Object.assign(n, { id: m.id, marca: m.marca, matr: m.matr, data: mm ? mm[2] + '-' + mm[1] : n.data });
+    if (D.tipi.includes(m.tipo)) n.tipo = m.tipo;
+    if (!n.mov || n.mov === 'lavoro') n.mov = 'installata';
+    set({});
+  },
+  'magn-via': () => { if (S.maccNuova) { S.maccNuova.id = ''; set({}); } },
   'macc-mov': v => { const i = v.indexOf('|'), m = (S.macc || []).find(x => x.k === v.slice(0, i)); if (m) m.mov = v.slice(i + 1); set({}); },
   'macc-nannulla': () => { if (S.maccNuova) delete S.photos['macc_' + S.maccNuova.k]; set({ maccNuova: null }); },
   'macc-nok': () => {
@@ -2126,7 +2154,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const f = A[el.dataset.a]; if (f) { e.preventDefault(); f(el.dataset.v, el); }
 });
-const PARTS = { ftMsg: () => msgFattura(S.fattura), oftMsg: () => msgFattura(S.oFattura), suggCli: pSuggCli, suggLoc: pSuggLoc, ciMsg: pCiMsg, listaPezzi: pListaPezzi, suggOCli: pSuggOCli, suggSede: pSuggSede };
+const PARTS = { ftMsg: () => msgFattura(S.fattura), oftMsg: () => msgFattura(S.oFattura), suggCli: pSuggCli, suggLoc: pSuggLoc, ciMsg: pCiMsg, listaPezzi: pListaPezzi, suggOCli: pSuggOCli, suggSede: pSuggSede, suggMagN: pSuggMagN };
 document.addEventListener('input', e => {
   const el = e.target; const b = el.dataset && el.dataset.b; if (!b) return;
   let v = el.value;
