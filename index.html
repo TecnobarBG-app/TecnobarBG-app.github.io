@@ -1408,7 +1408,7 @@ function vMacchine(bad) {
       <button class="big-btn sec2" data-a="macc-nannulla" style="min-height:48px;font-size:18px">Annulla, non aggiungerla</button></div></div>`);
   } else h += `<button class="big-btn sec2" data-a="macc-nuova" style="display:flex;align-items:center;justify-content:center;gap:8px">${SVG.plus(24)}Aggiungi una macchina</button>
     <div style="font-size:15px;color:var(--color-neutral-800);margin-top:-6px">Anche la macchina che hai ritirato, se non è nell'elenco.</div>`;
-  h += `<button class="opt row ${S.maccNessuna ? 'on' : ''}" data-a="macc-nessuna" style="font-size:18px">Nessuna macchina in particolare${S.maccNessuna ? SVG.check(22, 3) : ''}</button>
+  h += `<button class="opt row ${S.maccNessuna ? 'on' : ''}" data-a="macc-nessuna" style="font-size:18px">Non ho lavorato su nessun macchinario${S.maccNessuna ? SVG.check(22, 3) : ''}</button>
     <div style="font-size:15px;color:var(--color-neutral-800)">Per esempio: solo impianto, tubi, consegna di un pezzo.</div>`;
   return h + `</div>`;
 }
@@ -1716,7 +1716,7 @@ function sezioni() {
   }
   if (conMacchine()) {
     const rows = [];
-    if (S.maccNessuna) rows.push({ k: 'Macchine', v: 'Nessuna macchina in particolare', cls: 'dim', miss: false });
+    if (S.maccNessuna) rows.push({ k: 'Macchine', v: 'Non ho lavorato su nessun macchinario', cls: 'dim', miss: false });
     else if (!(S.macc || []).length) rows.push({ k: 'Macchine', v: 'Su quali macchine hai lavorato?', cls: 'miss', miss: true });
     (S.macc || []).forEach(m => {
       const pz = S.pezzi.filter(p => S.macc.length === 1 || p.m === m.k).map(p => p.q + ' × ' + p.n);
