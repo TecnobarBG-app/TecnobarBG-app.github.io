@@ -28,6 +28,7 @@ header h1 { font-size: 34px; }
 .chi { color: var(--muted); font-size: 15px; display: flex; align-items: center; gap: 10px; }
 .ricarica { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--text); background: var(--card); color: var(--text); font-size: 22px; font-weight: 700; cursor: pointer; line-height: 1; }
 .ricarica:hover { border-color: var(--accent); color: var(--accent); }
+.badge { display: inline-block; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 6px; border-radius: 11px; background: #d12c2c; color: #fff; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; vertical-align: 3px; }
 .ricarica.esci { display: inline-flex; align-items: center; justify-content: center; padding: 0; margin-right: 4px; vertical-align: middle; }
 .ricarica.esci:hover { border-color: var(--rosso); color: var(--rosso); }
 .mesebar { display: flex; align-items: center; gap: 8px; margin: 6px 0 16px; }
@@ -722,8 +723,17 @@ function vicine(nome) {
 }
 
 /* ================= CERCA E CORREGGI UN RAPPORTINO ================= */
+// 30/12: pallino rosso sulla scheda «Macchine in sede»: macchine entrate in sede dall'ultima volta che l'hai aperta
+const magBadge = () => D && D.magNuove > 0 ? `<span class="badge" aria-label="${D.magNuove} nuove">${D.magNuove > 99 ? '99+' : D.magNuove}</span>` : '';
+setInterval(async () => {   // ogni 4 minuti, solo se la pagina è in vista: aggiorna il numero senza ridisegnare la pagina
+  if (document.visibilityState !== 'visible' || !K || !D || V.vista === 'mag') return;
+  try {
+    const n = await run('uffMagNuove', K);
+    if (typeof n === 'number' && D && n !== D.magNuove) { D.magNuove = n; document.querySelectorAll('[data-a="vaiMag"]').forEach(b => { b.innerHTML = 'Macchine in sede' + magBadge(); }); }
+  } catch (e) { }
+}, 240000);
 const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Macchine in sede' : on === 'portale' ? 'Portale Cimbali' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="ricarica esci" data-a="esci" data-chiedi="1" aria-label="Esci" title="Esci (al prossimo accesso chiede di nuovo il codice)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
-  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Macchine in sede</button><button class="${on === 'portale' ? 'on' : ''}" data-a="vaiPortale">Portale Cimbali</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
+  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Macchine in sede${magBadge()}</button><button class="${on === 'portale' ? 'on' : ''}" data-a="vaiPortale">Portale Cimbali</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
 
 /* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
 // 28/12: SOSPESA. Essse sta rifacendo il portale: la scheda resta pronta nel codice ma non si vede.
@@ -1235,7 +1245,7 @@ document.addEventListener('click', async ev => {
   if (a === 'tuttiMesi') { if ($('cMese')) $('cMese').value = ''; C.q.mese = ''; return cerca(); }
   if (a === 'ricarica') { document.body.style.opacity = '.5'; try { location.reload(); } catch (e) { location.href = location.href; } return; }
   if (a === 'vaiEssse') { V.vista = 'essse'; return render(); }
-  if (a === 'vaiMag') { V.vista = 'mag'; return render(); }
+  if (a === 'vaiMag') { V.vista = 'mag'; if (D && D.magNuove > 0) { D.magNuove = 0; G.dati = null; } return render(); }   // ci sono nuove: ricarico l'elenco (e il registro le segna viste)
   if (a === 'vaiPortale') { V.vista = 'portale'; return render(); }
   if (a === 'poCarica') { PO.dati = null; return caricaPortale(); }
   if (a === 'poMese') { PO.mese = spostaMese(PO.mese, Number(b.dataset.d)); return render(); }
