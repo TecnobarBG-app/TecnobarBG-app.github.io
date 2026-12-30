@@ -515,7 +515,7 @@ const LABEL = { cliente: 'Dati cliente', apparecchi: 'Apparecchi', macchine: 'Ma
 const K_AUTH = 'rapportino-accesso-v1', K_DRAFT = 'rapportino-bozza-v1', K_BOZZE = 'rapportino-bozze-v2';
 const GIORNI_BOZZA_VECCHIA = 3;
 const SAVE = ['screen', 'mode', 'data', 'torref', 'torrNome', 'ditta', 'cliente', 'ci', 'firmatario', 'intervento', 'pag', 'importo', 'fattura',
-  'localita', 'apps', 'minutes', 'altro', 'lavoro', 'pezzi', 'ricevuto', 'note', 'timbro', 'firma', 'photos', 'fuori',
+  'localita', 'apps', 'minutes', 'altro', 'lavoro', 'pezzi', 'ricevuto', 'note', 'timbro', 'firma', 'photos', 'fuori', 'portale',
   'oTorref', 'oTorrNome', 'oCliente', 'oDitta', 'oPag', 'oImporto', 'oFattura', 'oTipo', 'oMarca', 'oMatricola', 'oData', 'oMaccId', 'checks', 'uid', 'carta', 'lavoroId', 'prima', 'sessioni', 'senzaPezzi', 'ciNonSo', 'verificheNo', 'ft', 'oft', 'extra', 'macc', 'maccNessuna', 'maccInit', 'maccNuova'];
 
 const SVG = {
@@ -604,7 +604,7 @@ function initState() {
     screen: 'inizio', mode: null, data: oggi(), editData: false,
     torref: '', torrNome: '', ditta: '', cliente: null, locQ: '', ci: '', firmatario: '', intervento: '', pag: '', importo: '', fattura: '',
     localita: null, locaQ: '', apps: Object.fromEntries(APPS.map(a => [a.k, blankApp()])),
-    minutes: 0, altro: false, lavoro: '', pezzi: [], sheet: false, pezzoQ: '', ricevuto: '', note: '', timbro: 'foto', firma: '', photos: {}, fuori: '',
+    minutes: 0, altro: false, lavoro: '', pezzi: [], sheet: false, pezzoQ: '', ricevuto: '', note: '', timbro: 'foto', firma: '', photos: {}, fuori: '', portale: '',
     oTorref: '', oTorrNome: '', oCliente: null, oClienteQ: '', oDitta: '', oPag: '', oImporto: '', oFattura: '', oTipo: '', oMarca: '', oMatricola: '', oData: '', oMaccId: '', oSedeQ: '', checks: {},
     fromSummary: false, warned: {}, expanded: {}, savedAt: '', drafts: [], uid: uid(), esito: null, carta: false, lavoroId: '', prima: 0, sessioni: [], senzaPezzi: false, ciNonSo: false, verificheNo: false, ft: ftVuoto(), oft: ftVuoto(), extra: [],
     macc: [], maccNessuna: false, maccInit: false, maccNuova: null
@@ -784,6 +784,7 @@ function missingFor(sc, s = S) {
     else if (!(s.macc || []).length && !s.maccNessuna && !s.maccNuova) add('macc', 'su quali macchine hai lavorato');
   }
   if (sc === 'lavoro') {
+    if (eIlly(s) && !s.portale) add('portale', 'se va sul portale Cimbali');
     if (!s.minutes && !(s.prima > 0)) add('tempo', 'tempo di lavoro'); if (!s.lavoro.trim()) add('lavoro', 'lavoro svolto');
     if (multiMacc(s) && s.pezzi.some(p => !p.m)) add('pezzi_m', 'a quale macchina va ogni pezzo');
   }
@@ -1249,7 +1250,7 @@ function vCliente(bad) {
         <button class="btn2 acc" data-a="posizione" style="margin-top:8px;display:flex;gap:8px;align-items:center">${SVG.pin}Usa la mia posizione</button>
         <div id="geo-msg">${UI.geo}</div></div>`;
       const dup = possibileDoppione();
-      if (dup) locale += key(dup.nome) === key(c.nome)
+      if (dup) locale += key(dup.nome) === key(c.nome) || nomiSimili(dup.nome, c.nome, dup.loc, S.localita && S.localita.n)
         ? `<div class="dup" style="margin-top:12px"><p>Esiste già «${esc(dup.nome)}» – ${esc(cliSub(dup))}. È lui?</p>
         <div class="grid2"><button class="opt on sm" data-a="dup-si" data-v="${esc(dup.id)}">Sì, è lui</button><button class="opt sm" data-a="dup-no" data-v="${esc(dup.id)}">No, è un altro</button></div></div>`
         : `<div class="dup" style="margin-top:12px"><p>Allo stesso indirizzo c'era «${esc(dup.nome)}». È lo stesso locale con un nome nuovo?</p>
@@ -1286,8 +1287,13 @@ function vCliente(bad) {
 }
 function pSuggCli() {
   if (!S.locQ.trim()) return '';
-  const res = D.clienti.filter(c => match([c.nome, c.via, c.loc, c.fraz, c.ex, c.ci].join(' '), S.locQ))
+  let res = D.clienti.filter(c => match([c.nome, c.via, c.loc, c.fraz, c.ex, c.ci].join(' '), S.locQ))
     .sort((a, b) => (norm(b.nome).startsWith(norm(S.locQ)) ? 1 : 0) - (norm(a.nome).startsWith(norm(S.locQ)) ? 1 : 0)).slice(0, 6);
+  // 30/12: anche con una lettera sbagliata («maeika» → «Marika»): nomi quasi uguali, se ci sono pochi risultati
+  if (res.length < 3) {
+    const simili = D.clienti.filter(c => !res.includes(c) && (nomiSimili(c.nome, S.locQ, c.loc, '') || nomiSimili(c.nome + ' ' + c.loc, S.locQ, '', ''))).slice(0, 3 - res.length);
+    res = res.concat(simili);
+  }
   return `<div class="sugg">${res.map(c => `<button data-a="scegli-cliente" data-v="${esc(c.id)}"><span class="sn"><b>${esc(c.nome)}</b><small>${esc(cliSub(c))}</small></span>
     <span class="code">${esc(c.ci || '')}</span></button>`).join('')}
     <button class="new" data-a="nuovo-cliente">+ Nuovo locale «${esc(S.locQ.trim())}»</button></div>`;
@@ -1306,7 +1312,21 @@ function pSuggLoc() {
 function possibileDoppione() {
   const c = S.cliente; if (!c || !c.nuovo || !S.localita || S.localita.altra) return null;
   const stessaVia = x => c.via && x.via && key(x.via) === key(c.via);
-  return D.clienti.find(x => key(x.loc) === key(S.localita.n) && (key(x.nome) === key(c.nome) || stessaVia(x)) && !UI.dupOk[x.id]) || null;
+  return D.clienti.find(x => key(x.loc) === key(S.localita.n) && (key(x.nome) === key(c.nome) || nomiSimili(x.nome, c.nome, x.loc, S.localita.n) || stessaVia(x)) && !UI.dupOk[x.id]) || null;
+}
+// 30/12: nomi «quasi uguali» (come nel registro): senza bar/pasticceria/… e con 1-2 lettere di differenza
+const GENERICHE = new Set(['bar', 'caffe', 'cafe', 'caffetteria', 'pasticceria', 'pastic', 'past', 'ristorante', 'rist', 'pizzeria', 'pizz', 'trattoria', 'osteria', 'hotel', 'albergo', 'snack', 'tabacchi', 'tabaccheria', 'gelateria', 'panetteria', 'panificio', 'il', 'lo', 'la', 'i', 'gli', 'le', 'da', 'di', 'del', 'della', 'dei', 'e', 'snc', 'sas', 'srl', 'srls']);
+const nomeCore = (n, loc) => { const l = key(loc); return norm(n).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(p => p && !GENERICHE.has(p) && (!l || p !== l)).join(''); };
+function lev(a, b) {
+  if (a === b) return 0; if (Math.abs(a.length - b.length) > 2) return 9;
+  let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+  return p[b.length];
+}
+function nomiSimili(a, b, la, lb) {
+  const x = nomeCore(a, la || lb), y = nomeCore(b, lb || la); if (!x || !y) return false;
+  if (x === y) return true; const m = Math.min(x.length, y.length);
+  return m >= 5 && lev(x, y) <= (m >= 8 ? 2 : 1);
 }
 
 /* ---------- Apparecchi (Segafredo) ---------- */
@@ -1392,11 +1412,17 @@ function vMacchine(bad) {
 }
 
 /* ---------- Lavoro e pezzi ---------- */
+// 30/12: Illy: il tecnico dice se l'intervento va sul portale Gruppo Cimbali (ordinaria 85 € fissi, ordinaria + riparazione extra, straordinaria)
+const PORTALE_OPZ = [['no', 'No, rapportino normale'], ['ordinaria', 'Manutenzione ordinaria'], ['ordinaria+extra', 'Manutenzione ordinaria + riparazione extra'], ['straordinaria', 'Manutenzione straordinaria']];
+const eIlly = s => s.mode === 'cliente' && /illy/i.test(torrName(s.torref, s.torrNome) || '');
 function vLavoro(bad) {
   const isOff = S.mode === 'officina', max = (isOff ? D.oreMaxOfficina : D.oreMaxCliente) * 60;
   const quick = isOff ? [30, 60, 90, 120, 180, 240, 360, 480] : [15, 30, 45, 60, 90, 120, 180, 240];
   const custom = S.altro || (S.minutes > 0 && !quick.includes(S.minutes));
   let h = `<div class="pad">`;
+  if (eIlly(S)) h += blk(bad, 'portale', `<div class="lbl">Va sul portale Cimbali?</div>
+    <div class="grid1" style="gap:8px">${PORTALE_OPZ.map(([v, t]) => opt(S.portale === v, 'portale', v, t)).join('')}</div>
+    <div style="font-size:15px;color:var(--color-neutral-800);margin-top:6px">Ordinaria = filtri, doccette, sottocoppe (85 € fissi). Se trovi anche un guasto e lo ripari: «ordinaria + riparazione extra».</div>`);
   if (isOff && S.lavoroId) h += `<div class="info">Lavoro iniziato prima: finora <b>${fmt(S.prima)}</b>${S.sessioni.length ? ' (' + esc(sessTxt(S.sessioni)) + ')' : ''}.<br>Qui sotto segna solo il tempo di <b>oggi</b>; nel lavoro svolto aggiungi cosa hai fatto tu.</div>`;
   h += blk(bad, 'tempo', `<div style="display:flex;justify-content:space-between;align-items:baseline" class="lbl"><div>${isOff && S.lavoroId ? 'Tempo di lavoro di oggi' : 'Tempo di lavoro'}</div><span style="font-size:14px">massimo ${fmt(max)}</span></div>
     <div class="grid4">${quick.map(m => opt(!custom && S.minutes === m, 'tempo', m, fmt(m))).join('')}${opt(custom, 'tempo-altro', '', 'Altro')}</div>
@@ -2030,6 +2056,7 @@ const A = {
   'uguale-firma': () => set({ ricevuto: S.firmatario }),
   timbro: v => set({ timbro: v }),
   fuori: v => set({ fuori: S.fuori === v ? '' : v }),
+  portale: v => set({ portale: v }),
   'cancella-firma': () => { set({ firma: '' }); },
   'firma-apri': () => { UI.firma = true; render(); },
   'firma-pulisci': () => { S.firma = ''; salvaBozza(); render(); },
@@ -2537,9 +2564,11 @@ async function invia() {
       // 29/12: Segafredo, chi firma = chi ha ricevuto (si chiede solo alla fine, prima della firma)
       firmatario: S.torref === 'Segafredo' ? S.ricevuto.trim() : S.firmatario, intervento: S.intervento, pag: S.pag, importo: S.importo, fattura: S.fattura,
       localita: S.localita && !S.localita.altra ? S.localita.n : D.altraLoc, localitaLibera: S.localita && S.localita.altra ? S.localita.libera : '',
-      apps, ricevuto: S.ricevuto, timbro: S.timbro, fotoTimbro, fuori: fuoriAttivo() ? S.fuori : ''
+      apps, ricevuto: S.ricevuto, timbro: S.timbro, fotoTimbro, fuori: fuoriAttivo() ? S.fuori : '', portale: eIlly(S) ? S.portale : ''
     });
     const es = await run('appInvia', AUTH.pin, r);
+    // 30/12: il cliente nuovo entra subito nell'elenco del telefono (prima arrivava solo dopo l'aggiornamento in sottofondo)
+    if (es && es.cli && es.cli.id && !D.clienti.some(c => c.id === es.cli.id)) D.clienti.push({ id: es.cli.id, nome: es.cli.nome, via: (S.cliente && S.cliente.via) || '', loc: S.localita && !S.localita.altra ? S.localita.n : '', fraz: '', ex: '', ci: '', torr: S.torref || '' });
     es.ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
     const wa = preparaWA(es);   // installazione/ritiro Segafredo: messaggio per il gruppo (facoltativo)
     clearDraft();
