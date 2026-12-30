@@ -1011,13 +1011,8 @@ async function caricaPortale() {
 }
 const poNum = x => x == null ? '' : String(x).replace('.', ',');
 const poData = d => d ? d.split('-').reverse().join('/') : '';
-function poUltimoFisso() {   // cifra fissa: propongo l'ultima usata
-  const L = PO.dati.righe.filter(r => r.tipo === PO.dati.tipi[0] && r.importo != null).sort((a, b) => b.data.localeCompare(a.data));
-  return L.length ? L[0].importo : null;
-}
 function poForm() {
   const f = PO.form, P = PO.dati, nuovo = !f.id;
-  const fisso = f.tipo === P.tipi[0] ? poUltimoFisso() : null;
   return `<div class="card blu mag" id="poForm"><h2 style="font-size:22px">${nuovo ? 'Nuovo intervento dal portale' : 'Modifica intervento'}</h2>
     <div class="g2">
       <div><label class="lbl" for="pData">Data intervento</label><input class="campo" type="date" id="pData" value="${esc(f.data)}" max="${esc(P.oggi)}"></div>
@@ -1030,8 +1025,8 @@ function poForm() {
       <div><label class="lbl" for="pPratica">N. pratica sul portale <span class="sub">(facoltativo)</span></label><input class="campo" type="text" id="pPratica" value="${esc(f.pratica)}"></div>
       <div><label class="lbl" for="pA">Si fattura a</label><select class="campo" id="pA">${P.a.map(t => `<option ${f.a === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
       <div><label class="lbl" for="pImp">Importo riconosciuto € <span class="sub">(IVA esclusa; vuoto = Cimbali non l'ha ancora mandato)</span></label>
-        <div class="euro"><input type="text" inputmode="decimal" id="pImp" value="${esc(poNum(f.importo))}" placeholder="${fisso != null ? 'ultima cifra fissa: ' + poNum(fisso) : '0,00'}"><span>€</span></div>
-        ${fisso != null && f.importo == null ? `<button class="link" data-a="poFisso" data-v="${fisso}">Usa ${euro(fisso)} (ultima cifra fissa usata)</button>` : ''}</div>
+        <div class="euro"><input type="text" inputmode="decimal" id="pImp" value="${esc(poNum(f.importo != null ? f.importo : (f.tipo === P.tipi[0] ? P.fisso : null)))}" placeholder="0,00"><span>€</span></div>
+        <div class="sub">Ordinaria: ${euro(P.fisso || 85)} fissi. Straordinaria: lascia vuoto finché Cimbali non rimanda la cifra.</div></div>
     </div>
     <label class="lbl" for="pNote">Note</label><textarea class="campo" id="pNote" rows="2">${esc(f.note)}</textarea>
     <div class="azioni"><button class="btn ok" data-a="poSalva">${nuovo ? 'Aggiungi' : 'Salva'}</button><button class="link" data-a="poChiudi">Annulla</button>
@@ -1269,9 +1264,9 @@ function vistaRap() {
     ${C.portale ? `<div class="card blu mag" style="margin-top:0"><h2 style="font-size:22px">Riportato sul portale Cimbali</h2>
       <p class="sub">Al posto di «Annulla»: il rapportino esce dalla proforma Illy e dai conti, ma i pezzi restano da rimettere sul furgone e lo storico della macchina resta. Nasce l'intervento nella scheda «Portale Cimbali», dove poi metti l'importo che rimanda Cimbali.</p>
       <div class="g2">
-        <div><label class="lbl" for="rpTipo">Tipo</label><select class="campo" id="rpTipo"><option>Manutenzione ordinaria (cifra fissa)</option><option>Riparazione (importo deciso da Cimbali)</option></select></div>
+        <div><label class="lbl" for="rpTipo">Tipo</label><select class="campo" id="rpTipo"><option>Manutenzione ordinaria (85 € fissi)</option><option>Manutenzione straordinaria (importo deciso da Cimbali)</option></select></div>
         <div><label class="lbl" for="rpA">Si fattura a</label><select class="campo" id="rpA"><option>Gruppo Cimbali</option><option>Illy</option></select></div>
-        <div><label class="lbl" for="rpImp">Importo riconosciuto € <span class="sub">(se lo sai già; se no dopo)</span></label><div class="euro"><input type="text" inputmode="decimal" id="rpImp" placeholder="0,00"><span>€</span></div></div>
+        <div><label class="lbl" for="rpImp">Importo riconosciuto € <span class="sub">(ordinaria 85 €; straordinaria: vuoto finché Cimbali non risponde)</span></label><div class="euro"><input type="text" inputmode="decimal" id="rpImp" value="85,00" placeholder="0,00"><span>€</span></div></div>
         <div><label class="lbl" for="rpPratica">N. pratica sul portale <span class="sub">(facoltativo)</span></label><input class="campo" type="text" id="rpPratica"></div>
       </div>
       <div class="azioni"><button class="btn ok" data-a="confPortale">Conferma</button><button class="link" data-a="noPortale">Lascia stare</button></div></div>` : ''}
@@ -1331,7 +1326,6 @@ document.addEventListener('click', async ev => {
   if (a === 'poNuovo') { PO.form = { id: '', data: PO.dati.oggi, tipo: PO.dati.tipi[0], cliente: '', loc: '', tec: D.chi && PO.dati.tecnici.includes(D.chi) ? D.chi : '', ditta: '', pratica: '', a: PO.dati.a[0], importo: null, note: '' }; render(); const c = $('pCli'); if (c) c.focus(); return; }
   if (a === 'poApri') { const r = PO.dati.righe.find(x => x.id === b.dataset.v); if (r) { PO.form = Object.assign({}, r); PO.mese = r.data.slice(0, 7); render(); window.scrollTo(0, 0); } return; }
   if (a === 'poChiudi') { PO.form = null; return render(); }
-  if (a === 'poFisso') { $('pImp').value = String(b.dataset.v).replace('.', ','); return; }
   if (a === 'poCopia') return copiaTesto(poRiepilogo());
   if (a === 'poSalva') {
     const d = { id: PO.form.id, data: $('pData').value, tipo: $('pTipo').value, cliente: $('pCli').value, loc: $('pLoc').value, tec: $('pTec').value, ditta: $('pDitta').value,
@@ -1693,7 +1687,7 @@ document.addEventListener('click', async ev => {
     return fatto(await salva('uffSalvaIncasso', [g.occ[0].n, v], 'Importo salvato'));
   }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'pCli' && PO.dati && $('pLoc') && !$('pLoc').value.trim()) { const c = PO.dati.clienti.find(x => x.n === ev.target.value.trim()); if (c) $('pLoc').value = c.l || ''; } if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTipoP') { G.tipoP = ev.target.value; return render(); } if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
+document.addEventListener('change', ev => { if ((ev.target.id === 'pTipo' || ev.target.id === 'rpTipo')) { const imp = $(ev.target.id === 'pTipo' ? 'pImp' : 'rpImp'), ord = /^Manutenzione ordinaria/.test(ev.target.value), v = imp.value.trim(); if (ord && !v) imp.value = '85,00'; if (!ord && (v === '85,00' || v === '85')) imp.value = ''; } if (ev.target.id === 'pCli' && PO.dati && $('pLoc') && !$('pLoc').value.trim()) { const c = PO.dati.clienti.find(x => x.n === ev.target.value.trim()); if (c) $('pLoc').value = c.l || ''; } if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTipoP') { G.tipoP = ev.target.value; return render(); } if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
 document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); if (ev.target.id === 'uQ' && G.dati) { G.usc.q = ev.target.value; $('uSugg').innerHTML = magSuggCli(); } if (ev.target.id === 'gTestoP' && G.parco) { G.testoP = ev.target.value; $('parcoLista').innerHTML = parcoLista(); } if (ev.target.id === 'gTesto' && G.dati) { G.testo = ev.target.value; $('magLista').innerHTML = magLista(); } });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
