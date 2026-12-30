@@ -793,7 +793,8 @@ async function copiaTesto(t) {
 // presso un cliente; per le altre uscite (ritirata dalla torrefazione, spedita a un polo…) l'ufficio scrive dove va.
 let G = { sub: 'sede', parco: null, parcoCarico: false, apertaP: null, storP: {}, testoP: '', tipoP: '', dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false, nuovaDove: 'sede', nv: {}, usc: { modo: 'altro', q: '', cli: null, nuovo: false } };
 // campi del modulo «Aggiungi una macchina» (si tengono quando si cambia sede/cliente o si sceglie il cliente)
-const magNvLeggi = () => { const g = id => $(id) ? $(id).value : undefined; const m = { tipo: g('nTipo'), marca: g('nMarca'), matr: g('nMatr'), data: g('nData'), torr: g('nTorr'), prov: g('nProv'), sede: g('nStato'), pos: g('nPos'), cosa: g('nCosa') }; Object.keys(m).forEach(k => { if (m[k] !== undefined) G.nv[k] = m[k]; }); };
+const MESI_BREVI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+const magNvLeggi = () => { const g = id => $(id) ? $(id).value : undefined; const mm = g('nDataM'), aa = g('nDataA'); const m = { tipo: g('nTipo'), marca: g('nMarca'), matr: g('nMatr'), data: mm === undefined ? undefined : (mm && aa ? aa + '-' + mm : (aa || '')), torr: g('nTorr'), prov: g('nProv'), sede: g('nStato'), pos: g('nPos'), cosa: g('nCosa') }; Object.keys(m).forEach(k => { if (m[k] !== undefined) G.nv[k] = m[k]; }); };
 const G_COL = { 'In attesa di decisione': 'arancio', 'Da lavorare': 'blu', 'In lavorazione': 'blu', 'Pronta': 'verde', 'Nuova imballata': 'grigio', 'In standby': 'grigio' };
 const G_LUNGA = 60;   // giorni: oltre, la macchina è segnalata
 async function caricaMag() {
@@ -899,7 +900,9 @@ function magNuovaForm() {
       <div><label class="lbl" for="nTipo">Tipo</label><select class="campo" id="nTipo"><option value="">— scegli —</option>${D2.tipi.map(t => `<option ${N.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
       <div><label class="lbl" for="nMarca">Marca e modello</label><input class="campo" type="text" id="nMarca" value="${v('marca')}"></div>
       <div><label class="lbl" for="nMatr">Matricola</label><input class="campo" type="text" id="nMatr" autocapitalize="characters" value="${v('matr')}"></div>
-      <div><label class="lbl" for="nData">Data targhetta <span class="sub">(facoltativa)</span></label><input class="campo" type="month" id="nData" value="${v('data')}"></div>
+      <div><label class="lbl" for="nDataM">Data targhetta <span class="sub">(facoltativa)</span></label><div style="display:flex;gap:8px">
+        <select class="campo" id="nDataM" aria-label="Mese"><option value="">Mese</option>${MESI_BREVI.map((x, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${String(N.data || '').slice(5, 7) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${x}</option>`).join('')}</select>
+        <select class="campo" id="nDataA" aria-label="Anno"><option value="">Anno</option>${Array.from({ length: new Date().getFullYear() - 1989 }, (_, i) => String(new Date().getFullYear() - i)).map(y => `<option ${String(N.data || '').slice(0, 4) === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div></div>
       <div><label class="lbl" for="nTorr">Torrefazione</label><select class="campo" id="nTorr"><option value="">—</option>${D2.torrefazioni.map(t => `<option ${N.torr === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
       ${cli ? '' : `<div><label class="lbl" for="nProv">Da dove arriva</label><input class="campo" type="text" id="nProv" value="${v('prov')}" placeholder="es. Bar Roma, consegnata da Segafredo"></div>
       <div><label class="lbl" for="nStato">Stato</label><select class="campo" id="nStato">${D2.stati.map(s => `<option ${N.sede === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
@@ -919,7 +922,7 @@ function vistaMag() {
   if (G.nuova) h += magNuovaForm();
   if (G.sub === 'locali') return h + vistaLocali();
   if (G.sub === 'uscite') {
-    h += `<p class="sub">Macchine uscite dalla sede negli ultimi 30 giorni (installate, consegnate, ritirate dalla torrefazione…).</p>`;
+    h += `<p class="sub">Macchine uscite dalla sede negli ultimi 30 giorni verso torrefazioni, poli o rottamazione. Quelle installate o consegnate a un cliente le trovi in «Nei locali».</p>`;
     h += U.length ? U.map(m => `<div class="card grigio"><div class="riga"><span><b>${esc(nomeMacc(m))}</b> · matr. ${esc(m.matr)}<div class="sub">${esc(m.uscIl)} · ${esc(m.uscVerso)}${m.torr ? ' · ' + esc(m.torr) : ''}</div></span>
       ${m.stato === 'Uscita' ? `<button class="link" data-a="magRientra" data-id="${esc(m.id)}">Rimetti in sede</button>` : ''}</div></div>`).join('') : '<div class="card"><p>Nessuna uscita negli ultimi 30 giorni.</p></div>';
     return h;
