@@ -162,7 +162,7 @@ let CHIAVE = '';       // solo la chiave del link
 let PC = null;         // elenco dei nomi se il link è quello del PC, altrimenti null
 let NOME = '';
 let ultimaAttivita = Date.now();
-const PC_MINUTI = 20;  // sul PC, dopo 20 minuti senza toccare niente torna alla scelta del nome
+const PC_MINUTI = 10;  // 30/12: sul PC, dopo 10 minuti senza toccare niente torna alla scelta del nome
 const K_COD = () => 'uffcodice_' + CHIAVE.slice(0, 12);
 // Il codice resta ricordato su questo computer al massimo 30 giorni, poi lo richiede.
 const COD_GIORNI = 30;
@@ -1338,6 +1338,14 @@ async function cerca() {
   try { C.ris = await run('uffCerca', K, C.q); } catch (e) { toast(errMsg(e), 'err'); }
   finally { $('busy').classList.remove('on'); $('busy').textContent = 'Salvo…'; render(); }
 }
+// 30/12: dopo annulla/riattiva: cosa è cambiato nel parco macchine e cosa controllare a mano
+function avvisiMacchine() {
+  const m = C.rap && C.rap.macchine; if (!m) return;
+  G.dati = null; G.parco = null; G.storP = {};   // il parco macchine è cambiato: lo ricarico quando lo apri
+  if (m.avvisi && m.avvisi.length) alert('Parco macchine – da controllare a mano:\n\n• ' + m.avvisi.join('\n• ') + (m.fatti.length ? '\n\nFatto in automatico:\n• ' + m.fatti.join('\n• ') : ''));
+  else if (m.fatti && m.fatti.length) toast('Parco macchine: ' + m.fatti.join('; '), 'ok');
+  delete C.rap.macchine;
+}
 async function apri(n, da) {
   C.da = da; C.rap = null; C.modifica = false; C.annulla = false; C.portale = false; V.vista = 'rap'; render(); window.scrollTo(0, 0);
   try { C.rap = await run('uffRapportino', K, Number(n)); } catch (e) { toast(errMsg(e), 'err'); V.vista = da === 'mese' ? 'mese' : 'cerca'; }
@@ -1571,8 +1579,8 @@ document.addEventListener('click', async ev => {
     finally { V.busy = false; $('busy').classList.remove('on'); render(); }
     return;
   }
-  if (a === 'confAnnulla') { const m = $('mMotivo').value.trim(); if (!m) return toast('Scrivi perché lo annulli', 'err'); return salvaRap('uffAnnulla', [m, false], 'Rapportino annullato'); }
-  if (a === 'riattiva') return salvaRap('uffAnnulla', ['', true], 'Rapportino riattivato');
+  if (a === 'confAnnulla') { const m = $('mMotivo').value.trim(); if (!m) return toast('Scrivi perché lo annulli', 'err'); await salvaRap('uffAnnulla', [m, false], 'Rapportino annullato'); return avvisiMacchine(); }
+  if (a === 'riattiva') { await salvaRap('uffAnnulla', ['', true], 'Rapportino riattivato'); return avvisiMacchine(); }
   if (a === 'wiz') { V.vista = 'wiz'; V.wiz = { pf: b.dataset.pf || null, salta: [], fatti: 0 }; V.dividi = {}; window.scrollTo(0, 0); return render(); }
   if (a === 'esciWiz') { V.vista = 'mese'; V.wiz = null; render(); if (V.daAggiornare) aggiornaInSottofondo(); return; }
   if (a === 'rivedi') { V.wiz.salta = []; return render(); }
@@ -1801,9 +1809,9 @@ function render() {
 // PC dell'officina: prima si sceglie chi sta usando il backoffice
 function vistaChi() {
   $('app').innerHTML = `<div class="card" style="max-width:460px;margin:40px auto;border-left-color:var(--accent)"><h2>Chi sta usando il backoffice?</h2>
-    <p class="sub">PC dell'officina: dopo il nome serve il tuo codice personale. Qui non viene ricordato.</p>
+    <p class="sub">PC dell'officina: tocca il tuo nome. Dopo ${PC_MINUTI} minuti senza toccare niente torna qui, così nessuno lavora a nome di un altro.</p>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">${(PC || []).map(n => `<button class="btn" data-nome="${esc(n)}" style="font-size:20px;min-height:56px">${esc(n)}</button>`).join('')}</div></div>`;
-  document.querySelectorAll('[data-nome]').forEach(b => { b.onclick = () => { NOME = b.dataset.nome; vistaCodice(false); }; });
+  document.querySelectorAll('[data-nome]').forEach(b => { b.onclick = () => { NOME = b.dataset.nome; K = CHIAVE + '|' + NOME; ultimaAttivita = Date.now(); caricaMese(''); }; });   // 30/12: niente codice sul PC
 }
 function vistaCodice(sbagliato) {
   $('app').innerHTML = `<div class="card" style="max-width:420px;margin:40px auto;border-left-color:var(--accent)"><h2>${PC ? 'Codice di ' + esc(NOME) : 'Codice personale'}</h2>

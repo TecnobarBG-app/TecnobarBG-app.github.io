@@ -1185,12 +1185,15 @@ function vDatiFattura(k, testo) {
   const f = S[k] || (S[k] = ftVuoto());
   // bozza delle versioni precedenti (testo libero): il testo va nel nome, da sistemare
   if (testo && !f.nome && !f.id && !f.ind && !f.sdi && !f.tel && !f.uff && !f.gia && !testo.startsWith('Nome: ')) { f.nome = testo; }
+  // 30/12: cliente con i dati per la fattura già salvati: si usano quelli (sul telefono arriva solo il nome)
+  const cl = k === 'oft' ? S.oCliente : S.cliente;
+  if (cl && cl.ftNome && !f.noAuto && !f.gia && !f.uff && !f.nome && !f.id && !f.ind && !f.sdi) { f.gia = true; f.auto = true; f.nome = cl.ftNome; aggiornaFattura(); }
   const campo = (c, label, extra = '') => `<div style="margin-top:10px"><div class="lbl" style="font-size:16px;margin-bottom:6px">${label}</div>
     <input class="inp" value="${esc(f[c])}" data-b="${k}.${c}" autocomplete="off" ${extra}></div>`;
   // il pulsante «non ha i dati» sta in fondo e in piccolo: prima si prova a chiederli (col codice Segafredo, se è comodo, lo si salta)
   const btnUff = `<button class="big-btn sec2" data-a="ft-uff" data-v="${k}" style="margin-top:12px;min-height:52px;font-size:18px">${f.uff ? 'Ha i dati: li scrivo' : 'Non ha i dati: li chiede l\'ufficio'}</button>`;
   const btnGia = `<button class="big-btn sec2" data-a="ft-gia" data-v="${k}" style="margin-top:8px;min-height:52px;font-size:18px">${f.gia ? 'No, scrivo i dati' : 'Abbiamo già i suoi dati in ufficio'}</button>`;
-  if (f.gia) return `<div class="lbl">Dati per la fattura</div><div><div class="info">Cliente già fatturato in passato: l'ufficio usa i dati che ha già. Controlla solo che il nome sia giusto.</div>`
+  if (f.gia) return `<div class="lbl">Dati per la fattura</div><div><div class="info">${f.auto ? `${SVG.check(18, 3)} Dati per la fattura già salvati per questo cliente: l'ufficio usa quelli. Se sono cambiati tocca «No, scrivo i dati».` : 'Cliente già fatturato in passato: l\'ufficio usa i dati che ha già. Controlla solo che il nome sia giusto.'}</div>`
     + campo('nome', 'Nome o ragione sociale') + btnGia + '</div>';
   const paga = `<div style="margin-top:14px"><div class="lbl" style="font-size:16px;margin-bottom:6px">Come paga?</div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${MODI_PAGA.map(p => opt(f.paga === p, 'ft-paga', k + '|' + p, p, 'sm')).join('')}</div></div>`;
@@ -1741,6 +1744,13 @@ function vRiepilogo() {
   secs.forEach(x => x.rows.forEach(r => { if (r.miss) missing.push(r.k.toLowerCase()); }));
   const inCarico = Object.values(S.photos).some(p => p && p.st === 'up');
   let h = `<div class="pad" style="gap:20px;padding-top:20px">`;
+  // 30/12: tablet di officina: il nome si sceglie a ogni invio (prima era rimasto quello di un altro)
+  if (AUTH && AUTH.tablet) {
+    const tt = (D && D.tecnici && D.tecnici.length ? D.tecnici : UI.tecnici) || [];
+    h += `<div style="background:#fff4e5;border:2px solid #b45309;border-radius:12px;padding:14px"><div class="lbl" style="margin:0 0 8px">Chi ha fatto questo lavoro?</div>
+      <div class="grid2">${tt.map(t => opt(S.tecTab === t, 'tec-tab', t, t)).join('')}</div>
+      <div style="font-size:15px;color:var(--color-neutral-800);margin-top:6px">Tablet di officina: tocca il tuo nome prima di inviare.</div></div>`;
+  }
   if (missing.length) h += `<div class="warn">Prima di inviare completa: ${esc(missing.join(', '))}.</div>`;
   else if (inCarico) h += `<div class="info">Aspetta che le foto finiscano di caricarsi.</div>`;
   else h += `<div style="font-size:17px;color:var(--color-neutral-800)">Tutto compilato. Controlla e tocca «Modifica» se serve correggere.</div>`;
@@ -1784,6 +1794,7 @@ function vFooter(sc, warn) {
     const inCarico = Object.values(S.photos).some(p => p && p.st === 'up');
     a = 'invia';
     if (missing.length) { dis = true; label = missing.length === 1 ? 'Manca 1 dato' : `Mancano ${missing.length} dati`; }
+    else if (AUTH && AUTH.tablet && !S.tecTab) { dis = true; label = 'Tocca il tuo nome qui sopra'; }
     else if (inCarico) { dis = true; label = 'Foto in caricamento…'; }
     else label = 'Invia all\'ufficio';
   }
@@ -1854,7 +1865,7 @@ const A = {
     UI.phase = 'avvio'; render();
     run('appApriLavoro', AUTH.pin, id).then(j => {
       UI.phase = 'pronto';
-      S = Object.assign(initState(), j.stato || {}, { lavoroId: id, prima: j.prima || 0, sessioni: j.sessioni || [], minutes: 0, altro: false,
+      S = Object.assign(initState(), j.stato || {}, { tecTab: '', lavoroId: id, prima: j.prima || 0, sessioni: j.sessioni || [], minutes: 0, altro: false,
         mode: 'officina', screen: 'lavoro', data: oggi(), uid: uid(), warned: {}, fromSummary: false, sheet: false, carta: false });
       render();
     }).catch(e => { UI.phase = 'pronto'; render(); alertBreve('Non riesco ad aprire il lavoro: ' + errMsg(e)); });
@@ -1876,7 +1887,7 @@ const A = {
       .then(r => { clearDraft(); S = Object.assign(initState(), { data: oggi() }); S.drafts = elencoBozze(); if (D) D.lavori = r.lavori || D.lavori; render(); alertBreve('Lavoro in corso eliminato.'); })
       .catch(e => alertBreve('Non riuscito: ' + errMsg(e)));
   },
-  riprendi: id => { const d = bozzeLocali()[id]; if (!d) { S.drafts = elencoBozze(); render(); return; } S = Object.assign(initState(), d, { drafts: [], warned: {}, fromSummary: false, sheet: false }); render(); },
+  riprendi: id => { const d = bozzeLocali()[id]; if (!d) { S.drafts = elencoBozze(); render(); return; } S = Object.assign(initState(), d, { tecTab: '', drafts: [], warned: {}, fromSummary: false, sheet: false }); render(); },
   'wa-apri': id => apriWA(id),
   'wa-no': () => { UI.popup = ''; UI.wa = null; render(); },
   'fgp-si': () => { UI.popup = ''; store.set(K_FG, { ultimo: Date.now() }); A.furgone(); },
@@ -2048,7 +2059,7 @@ const A = {
   'ft-paga': v => { const i = v.indexOf('|'), k = v.slice(0, i); if (!S[k]) S[k] = ftVuoto(); S[k].paga = v.slice(i + 1); aggiornaFattura(); set({}); },
   'ft-gia': k => {
     if (!S[k].gia) { UI.popup = 'gia'; UI.popK = k; render(); return; }   // prima di attivarlo chiede conferma
-    S[k].gia = false; aggiornaFattura(); set({});
+    S[k].gia = false; if (S[k].auto) { S[k].auto = false; S[k].noAuto = true; S[k].nome = ''; } aggiornaFattura(); set({});
   },
   'pop-gia-no': () => { UI.popup = ''; render(); },
   'pop-gia-si': () => {
@@ -2072,6 +2083,7 @@ const A = {
   fuori: v => set({ fuori: S.fuori === v ? '' : v }),
   portale: v => set({ portale: v }),
   odopo: v => set({ oDopo: v }),
+  'tec-tab': v => set({ tecTab: v }),
   'cancella-firma': () => { set({ firma: '' }); },
   'firma-apri': () => { UI.firma = true; render(); },
   'firma-pulisci': () => { S.firma = ''; salvaBozza(); render(); },
@@ -2459,7 +2471,7 @@ function riprendiDopoFoto() {
   if (S.mode || Date.now() - (f.t || 0) > 20 * 60000) { store.del(K_FOTO); return false; }
   const d = bozzeLocali()[f.uid]; if (!d) return false;          // magari arriva dopo dal registro
   store.del(K_FOTO);
-  S = Object.assign(initState(), d, { drafts: [], warned: {}, fromSummary: false, sheet: false });
+  S = Object.assign(initState(), d, { tecTab: '', drafts: [], warned: {}, fromSummary: false, sheet: false });
   render();
   alertBreve('L\'app si è riaperta mentre facevi la foto: il rapportino è salvato, rifai solo la foto.');
   return true;
@@ -2539,6 +2551,7 @@ function initFirma() {
 
 /* ---------- invio ---------- */
 async function invia() {
+  if (AUTH && AUTH.tablet && !S.tecTab) { alertBreve('Tocca il tuo nome («Chi ha fatto questo lavoro?») prima di inviare.'); return; }
   UI.sending = true; render();
   try {
     if (Object.values(S.photos || {}).some(p => p && p.st === 'attesa')) {
@@ -2560,7 +2573,7 @@ async function invia() {
     APPS.forEach(a => { const x = S.apps[a.k]; apps[a.k] = Object.assign({}, x, { foto: (S.photos['app_' + a.k] || {}).url || '', rFoto: (S.photos['rit_' + a.k] || {}).url || '' }); });
     const cliRec = c => c ? { id: c.nuovo ? '' : c.id, nome: c.nome, via: c.via || '', fraz: c.fraz || '', nuovo: !!c.nuovo, rinomina: c.rinomina || '' } : null;
     const r = {
-      uid: S.uid, tecnico: AUTH.tecnico, mode: S.mode, data: S.data, minuti: S.minutes, lavoro: S.lavoro, note: noteConFotoMancanti(), carta: !!S.carta, lavoroId: S.lavoroId || '',
+      uid: S.uid, tecnico: (AUTH.tablet && S.tecTab) || AUTH.tecnico, mode: S.mode, data: S.data, minuti: S.minutes, lavoro: S.lavoro, note: noteConFotoMancanti(), carta: !!S.carta, lavoroId: S.lavoroId || '',
       pezzi: pezziUniti()
     };
     if (!isOff && conMacchine()) r.macchine = macchineInvio();
@@ -2672,6 +2685,10 @@ function tornaAChi(sempre) {
   avvia();
   return true;
 }
+// 30/12: tablet: 5 minuti senza toccare niente fuori da un rapportino → torna a «Chi sta lavorando?»
+let ultimoTocco = Date.now();
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { ultimoTocco = Date.now(); }, true));
+setInterval(() => { if (AUTH && AUTH.tablet && AUTH.tecnico && UI.phase === 'pronto' && (!S.mode || S.screen === 'inizio') && Date.now() - ultimoTocco > 5 * 60000) tornaAChi(); }, 30000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && AUTH && AUTH.tablet && AUTH.tecnico && UI.phase === 'pronto' && (!S.mode || S.screen === 'inizio')) tornaAChi();
 });
