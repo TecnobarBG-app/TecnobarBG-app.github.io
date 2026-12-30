@@ -145,10 +145,6 @@ textarea { min-height: 90px; resize: vertical; }
 .ess-l{color:#555;font-size:15px}.ess-v{font-size:17px;word-break:break-word}.ess-v.lungo{white-space:pre-wrap}
 .ess-c{min-height:38px}
 @media(max-width:600px){.ess-r{grid-template-columns:1fr 80px}.ess-l{grid-column:1/-1}}
-/* 30/12: accesso «base» (es. Paolo): guarda tutto, modifica solo il Parco macchine */
-body.base :is([data-a="wiz"], [data-a="form"], [data-a="salvaStato"], [data-a="salvaFattura"], [data-a="ftPriv"], [data-a="salvaFtPriv"], [data-a="riapriFtPriv"], [data-a="salvaDatiFt"], [data-a="incasso"], [data-a="ditta"], [data-a="salvaDittaPf"], [data-a="tariffa"], [data-a="usaLoc"], [data-a="usaLocSel"], [data-a="rinomina"], [data-a="rinominaSalva"], [data-a="prezzo"], [data-a="prezzoCod"], [data-a="prezzoScritto"], [data-a="codice"], [data-a="codNuovo"], [data-a="codSel"], [data-a="codSempre"], [data-a="codAggPrezzo"], [data-a="codModPrezzo"], [data-a="garanzia"], [data-a="salvaPrezziRap"], [data-a="modifica"], [data-a="salvaMod"], [data-a="chiediAnnulla"], [data-a="confAnnulla"], [data-a="riattiva"], [data-a="chiediPortale"], [data-a="confPortale"], [data-a="poNuovo"], [data-a="poSalva"], [data-a="poElimina"], [data-a="poFatt"], [data-a="cliUnisci"], [data-a="cliNoDoppi"], [data-a="cliTieni"], [data-a="essRip"], [data-a="pdf"], [data-a="mail"]) { display: none !important; }
-.base-nota { display: none; }
-body.base .base-nota { display: block; background: #fff4e5; border: 1px solid #e0a35a; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -741,7 +737,6 @@ setInterval(async () => {   // ogni 4 minuti, solo se la pagina è in vista: agg
   } catch (e) { }
 }, 240000);
 const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Parco macchine' : on === 'portale' ? 'Portale Cimbali' : on === 'clienti' ? 'Clienti' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="ricarica esci" data-a="esci" data-chiedi="1" aria-label="Esci" title="Esci (al prossimo accesso chiede di nuovo il codice)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
-  <div class="base-nota">Accesso in consultazione: puoi guardare tutto e aggiornare il <b>Parco macchine</b>. Correzioni, prezzi, proforma e portale li fanno Stefano o Enrico.</div>
   <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Parco macchine${magBadge()}</button><button class="${on === 'portale' ? 'on' : ''}" data-a="vaiPortale">Portale Cimbali</button><button class="${on === 'clienti' ? 'on' : ''}" data-a="vaiClienti">Clienti</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
 
 /* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
@@ -1374,10 +1369,13 @@ function avvisoCodici(rep) {
 }
 function fatto(ok) { if (ok && V.wiz) { V.wiz.fatti++; render(); } }
 
+const BLOCCATI_BASE = new Set(["wiz", "form", "salvaStato", "salvaFattura", "ftPriv", "salvaFtPriv", "riapriFtPriv", "salvaDatiFt", "incasso", "ditta", "salvaDittaPf", "tariffa", "usaLoc", "usaLocSel", "rinomina", "rinominaSalva", "prezzo", "prezzoCod", "prezzoScritto", "codice", "codNuovo", "codSel", "codSempre", "codAggPrezzo", "codModPrezzo", "garanzia", "salvaPrezziRap", "modifica", "salvaMod", "chiediAnnulla", "confAnnulla", "riattiva", "chiediPortale", "confPortale", "poNuovo", "poSalva", "poElimina", "poFatt", "cliUnisci", "cliNoDoppi", "cliTieni", "essRip", "pdf", "mail"]);
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-a]');
   if (!b || V.busy) return;
   const a = b.getAttribute('data-a'), k = b.getAttribute('data-k') || undefined, g = k ? gruppoDa(k) : null;
+  // 30/12: accesso «base» (es. Paolo): i pulsanti ci sono, ma le operazioni sensibili si fermano qui (e il registro le rifiuta comunque)
+  if (D && D.permessi === 'base' && BLOCCATI_BASE.has(a)) return toast('Questa operazione la fanno Stefano o Enrico.', 'err');
   if (a === 'mese') return caricaMese(spostaMese(D.mese, Number(b.dataset.d)));
   if (a === 'esci' && b.dataset.chiedi && !confirm('Esci dal backoffice su questo dispositivo?\nAl prossimo accesso ti chiederà di nuovo il codice personale.')) return;
   if (a === 'esci') { salvaCod(''); K = ''; D = null; if (PC) { NOME = ''; return vistaChi(); } return vistaCodice(false); }
@@ -1794,7 +1792,6 @@ document.addEventListener('keydown', ev => {
 
 function render() {
   if (!D) return;
-  document.body.classList.toggle('base', D.permessi === 'base');
   let html;
   try {
     html = V.vista === 'wiz' ? vistaWiz() : V.vista === 'cerca' ? vistaCerca() : V.vista === 'crusc' ? vistaCruscotto() : V.vista === 'essse' ? vistaEssse() : V.vista === 'mag' ? vistaMag() : V.vista === 'portale' ? vistaPortale() : V.vista === 'clienti' ? vistaClienti() : V.vista === 'rap' ? vistaRap() : vistaMese();
