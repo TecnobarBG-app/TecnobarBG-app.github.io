@@ -516,7 +516,7 @@ const K_AUTH = 'rapportino-accesso-v1', K_DRAFT = 'rapportino-bozza-v1', K_BOZZE
 const GIORNI_BOZZA_VECCHIA = 3;
 const SAVE = ['screen', 'mode', 'data', 'torref', 'torrNome', 'ditta', 'cliente', 'ci', 'firmatario', 'intervento', 'pag', 'importo', 'fattura',
   'localita', 'apps', 'minutes', 'altro', 'lavoro', 'pezzi', 'ricevuto', 'note', 'timbro', 'firma', 'photos', 'fuori', 'portale',
-  'oTorref', 'oTorrNome', 'oCliente', 'oDitta', 'oPag', 'oImporto', 'oFattura', 'oTipo', 'oMarca', 'oMatricola', 'oData', 'oMaccId', 'checks', 'uid', 'carta', 'lavoroId', 'prima', 'sessioni', 'senzaPezzi', 'ciNonSo', 'verificheNo', 'ft', 'oft', 'extra', 'macc', 'maccNessuna', 'maccInit', 'maccNuova'];
+  'oTorref', 'oTorrNome', 'oCliente', 'oDitta', 'oPag', 'oImporto', 'oFattura', 'oTipo', 'oMarca', 'oMatricola', 'oData', 'oMaccId', 'oDopo', 'checks', 'uid', 'carta', 'lavoroId', 'prima', 'sessioni', 'senzaPezzi', 'ciNonSo', 'verificheNo', 'ft', 'oft', 'extra', 'macc', 'maccNessuna', 'maccInit', 'maccNuova'];
 
 const SVG = {
   back: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
@@ -605,7 +605,7 @@ function initState() {
     torref: '', torrNome: '', ditta: '', cliente: null, locQ: '', ci: '', firmatario: '', intervento: '', pag: '', importo: '', fattura: '',
     localita: null, locaQ: '', apps: Object.fromEntries(APPS.map(a => [a.k, blankApp()])),
     minutes: 0, altro: false, lavoro: '', pezzi: [], sheet: false, pezzoQ: '', ricevuto: '', note: '', timbro: 'foto', firma: '', photos: {}, fuori: '', portale: '',
-    oTorref: '', oTorrNome: '', oCliente: null, oClienteQ: '', oDitta: '', oPag: '', oImporto: '', oFattura: '', oTipo: '', oMarca: '', oMatricola: '', oData: '', oMaccId: '', oSedeQ: '', checks: {},
+    oTorref: '', oTorrNome: '', oCliente: null, oClienteQ: '', oDitta: '', oPag: '', oImporto: '', oFattura: '', oTipo: '', oMarca: '', oMatricola: '', oData: '', oMaccId: '', oSedeQ: '', oDopo: '', checks: {},
     fromSummary: false, warned: {}, expanded: {}, savedAt: '', drafts: [], uid: uid(), esito: null, carta: false, lavoroId: '', prima: 0, sessioni: [], senzaPezzi: false, ciNonSo: false, verificheNo: false, ft: ftVuoto(), oft: ftVuoto(), extra: [],
     macc: [], maccNessuna: false, maccInit: false, maccNuova: null
   };
@@ -785,6 +785,8 @@ function missingFor(sc, s = S) {
   }
   if (sc === 'lavoro') {
     if (eIlly(s) && !s.portale) add('portale', 'se va sul portale Cimbali');
+    if (s.mode === 'officina' && !s.oDopo) add('oDopo', 'dove va la macchina');
+    else if (s.mode === 'officina' && dopoConCliente(s.oDopo) && !s.oCliente) add('oDopo', 'a quale cliente va la macchina');
     if (!s.minutes && !(s.prima > 0)) add('tempo', 'tempo di lavoro'); if (!s.lavoro.trim()) add('lavoro', 'lavoro svolto');
     if (multiMacc(s) && s.pezzi.some(p => !p.m)) add('pezzi_m', 'a quale macchina va ogni pezzo');
   }
@@ -1412,6 +1414,17 @@ function vMacchine(bad) {
 }
 
 /* ---------- Lavoro e pezzi ---------- */
+// 30/12: officina: a lavoro finito, dove va la macchina (aggiorna il parco macchine)
+const DOPO_OPZ = [['pronta', 'Pronta, resta in sede'], ['riportare', 'Pronta, da riportare a un cliente'], ['riconsegnata', 'Già riconsegnata al cliente'], ['muletto', 'Muletto (macchina nostra)'], ['attesa', 'Resta in sede in attesa (pezzi, decisione…)']];
+const dopoConCliente = v => v === 'riportare' || v === 'riconsegnata';
+function vDopo(bad) {
+  let h = `<div class="lbl">Finito il lavoro, la macchina…</div><div class="grid1" style="gap:8px">${DOPO_OPZ.map(([v, t]) => opt(S.oDopo === v, 'odopo', v, t)).join('')}</div>`;
+  if (dopoConCliente(S.oDopo)) {
+    h += S.oCliente ? `<div class="sel-box" style="margin-top:8px"><div class="t"><div style="font-size:18px;font-weight:700">${esc(S.oCliente.nome)}</div><div class="s">${S.oCliente.nuovo ? 'Nuovo locale' : esc(cliSub(S.oCliente))}</div></div><button class="btn2" data-a="ocliente-via">Cambia</button></div>`
+      : `<div class="lbl" style="margin-top:10px">Quale cliente?</div><input class="inp" value="${esc(S.oClienteQ)}" placeholder="Cerca il locale" data-b="oClienteQ" data-p="suggOCli" autocomplete="off"><div id="p-suggOCli">${pSuggOCli()}</div>`;
+  }
+  return blk(bad, 'oDopo', h);
+}
 // 30/12: Illy: il tecnico dice se l'intervento va sul portale Gruppo Cimbali (ordinaria 85 € fissi, ordinaria + riparazione extra, straordinaria)
 const PORTALE_OPZ = [['no', 'No, rapportino normale'], ['ordinaria', 'Manutenzione ordinaria'], ['ordinaria+extra', 'Manutenzione ordinaria + riparazione extra'], ['straordinaria', 'Manutenzione straordinaria']];
 const eIlly = s => s.mode === 'cliente' && /illy/i.test(torrName(s.torref, s.torrNome) || '');
@@ -1452,6 +1465,7 @@ function vLavoro(bad) {
       <button class="chip ${p.m === MACC_GEN ? 'on' : ''}" data-a="pz-m" data-v="${i}|${MACC_GEN}">Generale / impianto</button>
       ${p.q > 1 ? `<button class="link" data-a="pz-dividi" data-v="${i}" style="font-size:14px">Uno va su un'altra macchina</button>` : ''}</div>` : ''}</div>`).join('')}</div>
     <button class="big-btn sec2" data-a="apri-pezzi" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px">${SVG.plus(24)}Aggiungi pezzo</button></div>`;
+  if (isOff) h += vDopo(bad);
   if (isOff) h += facolt('note', 'Note per l\'ufficio <b>(facoltative)</b>', `<textarea class="ta" style="min-height:96px" data-b="note">${esc(S.note)}</textarea>`, !!S.note);
   if (isOff) {
     h += `<div style="border-top:2px solid var(--color-neutral-300,#ddd);padding-top:16px;display:flex;flex-direction:column;gap:10px">
@@ -1659,7 +1673,7 @@ function sezioni() {
   const sec = (title, screen, rows) => out.push({ title, screen, rows });
   if (S.mode === 'officina') {
     const ch = verificheTipo(); const done = ch.filter((_, i) => S.checks[S.oTipo + '|' + i]).length;
-    const rows = [R('Data', dShort), R('Torrefazione', torrName(S.oTorref, S.oTorrNome)), R('Cliente', S.oCliente && S.oCliente.nome, false)];
+    const rows = [R('Data', dShort), R('Torrefazione', torrName(S.oTorref, S.oTorrNome)), R('Cliente', S.oCliente && S.oCliente.nome, false), R('Dopo il lavoro', (DOPO_OPZ.find(x => x[0] === S.oDopo) || [])[1] || '')];
     if (S.oTorref !== 'Segafredo') rows.push(R('Ditta', S.oDitta));
     if (S.oTorref === 'Privato') { rows.push(R('Pagamento', S.oPag), R('Importo', S.oImporto ? '€ ' + S.oImporto : '', S.oPag === 'Contanti')); if (extraValidi().length) rows.push(R('Extra', extraValidi().map(x => `${x.d} – € ${x.e}`).join('\n'), extraKo())); if (S.oPag === 'Vuole fattura') rows.push(rFt(S.oft, S.oFattura)); }
     rows.push(R('Tipo', S.oTipo), R('Marca e modello', S.oMarca.trim()), R('Matricola', S.oMatricola.trim().toUpperCase()), R('Data targhetta', fmtMonth(S.oData), false), R('Foto targhetta', phs('targhetta') ? 'Foto ' + phs('targhetta') : '', false));
@@ -2057,6 +2071,7 @@ const A = {
   timbro: v => set({ timbro: v }),
   fuori: v => set({ fuori: S.fuori === v ? '' : v }),
   portale: v => set({ portale: v }),
+  odopo: v => set({ oDopo: v }),
   'cancella-firma': () => { set({ firma: '' }); },
   'firma-apri': () => { UI.firma = true; render(); },
   'firma-pulisci': () => { S.firma = ''; salvaBozza(); render(); },
@@ -2554,7 +2569,7 @@ async function invia() {
     if (privato) extraValidi().forEach(x => r.pezzi.push({ n: 'Extra – ' + String(x.d).trim(), q: 1, extra: numIt(x.e) }));
     if (isOff) Object.assign(r, {
       torrefazione: torrName(S.oTorref, S.oTorrNome), ditta: S.oDitta, cliente: cliRec(S.oCliente),
-      pag: S.oPag, importo: S.oImporto, fattura: S.oFattura, tipo: S.oTipo, marca: S.oMarca, matricola: S.oMatricola, dataMacc: S.oData, idMacchina: S.oMaccId || '',
+      pag: S.oPag, importo: S.oImporto, fattura: S.oFattura, tipo: S.oTipo, marca: S.oMarca, matricola: S.oMatricola, dataMacc: S.oData, idMacchina: S.oMaccId || '', dopo: S.oDopo || '',
       fotoTarghetta: (S.photos.targhetta || {}).url || '', verifiche: verificheTipo().filter((_, i) => S.checks[S.oTipo + '|' + i]),
       note: [r.note, verificheMancanti().length ? 'VERIFICHE NON FATTE: ' + verificheMancanti().join('; ') : ''].filter(x => String(x || '').trim()).join('\n')
     });
