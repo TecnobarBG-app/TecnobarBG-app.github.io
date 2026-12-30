@@ -28,6 +28,10 @@ header h1 { font-size: 34px; }
 .chi { color: var(--muted); font-size: 15px; display: flex; align-items: center; gap: 10px; }
 .ricarica { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--text); background: var(--card); color: var(--text); font-size: 22px; font-weight: 700; cursor: pointer; line-height: 1; }
 .ricarica:hover { border-color: var(--accent); color: var(--accent); }
+.locale-t { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 22px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--accent); }
+.locale-t .n { font-size: 22px; font-weight: 800; color: var(--text); }
+.locale-t .l { font-size: 17px; color: var(--accent); font-weight: 600; }
+.locale-t .c { margin-left: auto; font-size: 14px; color: #666; }
 .badge { display: inline-block; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 6px; border-radius: 11px; background: #d12c2c; color: #fff; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; vertical-align: 3px; }
 .ricarica.esci { display: inline-flex; align-items: center; justify-content: center; padding: 0; margin-right: 4px; vertical-align: middle; }
 .ricarica.esci:hover { border-color: var(--rosso); color: var(--rosso); }
@@ -962,7 +966,7 @@ function parcoLista() {
   let ultimo = null;
   vis.forEach(m => {
     const cl = m.cliente || 'Senza locale';
-    if (cl !== ultimo) { h += `<h3 class="ess-t" style="margin-top:14px">${esc(cl)}${m.loc ? ` <span class="sub" style="font-weight:400;text-transform:none">· ${esc(m.loc)}</span>` : ''}</h3>`; ultimo = cl; }
+    if (cl !== ultimo) { const nM = L.filter(x => (x.cliente || 'Senza locale') === cl).length; h += `<div class="locale-t"><span class="n">${esc(cl)}</span>${m.loc ? `<span class="l">${esc(m.loc)}</span>` : ''}<span class="c">${nM} ${nM === 1 ? 'macchina' : 'macchine'}</span></div>`; ultimo = cl; }
     const ap = G.apertaP === m.id, st = G.storP[m.id];
     h += `<div class="card" style="padding:0;border-left-color:var(--accent)"><button class="ess-h" data-a="parcoApri" data-v="${esc(m.id)}"><span style="text-align:left"><b>${esc(nomeMacc(m))}</b> · matr. <b>${esc(m.matr || '—')}</b>
       <div class="sub">${esc([m.torr, m.data ? 'targhetta ' + m.data : '', m.nInt ? m.nInt + (m.nInt === 1 ? ' intervento' : ' interventi') : '', m.ultimo ? 'ultimo ' + m.ultimo : ''].filter(Boolean).join(' · '))}</div></span></button>`;
