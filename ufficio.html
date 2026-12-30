@@ -1216,6 +1216,8 @@ function vistaCruscotto() {
 }
 
 
+// 30/12: ore decimali → «1 h 30»
+const oreTxt = o => { const m = Math.round(o * 60), h = Math.floor(m / 60), r = m % 60; return h ? `${h} h${r ? ' ' + String(r).padStart(2, '0') : ''}` : `${r}'`; };
 function vistaCerca() {
   const q = C.q, r = C.ris;
   let h = schede('cerca') + `<div class="card" style="border-left-color:var(--accent)">
@@ -1232,7 +1234,7 @@ function vistaCerca() {
   h += `<p class="sub">${r.totale ? `${r.totale} rapportin${r.totale === 1 ? 'o' : 'i'}${q.mese ? ' di ' + esc(nomeMese(q.mese)) : ''}${r.totale > r.risultati.length ? ` (mostro i ${r.risultati.length} più recenti: restringi la ricerca)` : ''}` : 'Nessun rapportino trovato' + (q.mese ? ' in ' + esc(nomeMese(q.mese)) : '') + '.'}${q.mese ? ' <button class="link" data-a="tuttiMesi">Cerca in tutti i mesi</button>' : ''}</p>`;
   h += r.risultati.map(x => `<div class="ris ${x.annullato ? 'ann' : ''}" data-a="apri" data-n="${x.n}"><div><b>N. ${esc(x.num)}</b> · ${esc(x.data)} · <b>${esc(x.cliente)}</b>
       <div class="sub">${esc(x.torr)} · ${esc(x.ditta)}${x.loc ? ' · ' + esc(x.loc) : ''}${x.tec ? ' · ' + esc(x.tec) : ''}${x.annullato ? ' · ANNULLATO' : ''}</div>
-      <div class="sub">${esc(x.lavoro)}</div></div><div class="num" style="font-size:18px">${euro(x.tot)}</div></div>`).join('');
+      <div class="sub">${esc(x.lavoro)}</div></div><div style="text-align:right;white-space:nowrap"><div class="num" style="font-size:18px">${euro(x.tot)}</div>${x.ore || x.tempo ? `<div class="sub" style="font-weight:600">⏱ ${x.ore ? oreTxt(x.ore) : esc(x.tempo)}</div>` : ''}</div></div>`).join('');
   return h;
 }
 
