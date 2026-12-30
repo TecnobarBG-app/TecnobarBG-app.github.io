@@ -1813,7 +1813,7 @@ function render() {
 function vistaChi() {
   $('app').innerHTML = `<div class="card" style="max-width:460px;margin:40px auto;border-left-color:var(--accent)"><h2>Chi sta usando il backoffice?</h2>
     <p class="sub">PC dell'officina: tocca il tuo nome. Dopo ${PC_MINUTI} minuti senza toccare niente torna qui, così nessuno lavora a nome di un altro.</p>
-    <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">${(PC || []).map(n => { const cod = n.endsWith('*'), nn = cod ? n.slice(0, -1) : n; return `<button class="btn" data-nome="${esc(nn)}" style="font-size:20px;min-height:56px">${esc(nn)}${cod ? ' <span style="font-size:14px;font-weight:400;opacity:.8">(chiede il codice)</span>' : ''}</button>`; }).join('')}</div></div>`;
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">${(PC || []).map(n => { const cod = n.endsWith('*'), nn = cod ? n.slice(0, -1) : n; return `<button class="btn" data-nome="${esc(nn)}" style="font-size:20px;min-height:56px">${esc(nn)}</button>`; }).join('')}</div></div>`;
   document.querySelectorAll('[data-nome]').forEach(b => { b.onclick = () => { NOME = b.dataset.nome; K = CHIAVE + '|' + NOME; ultimaAttivita = Date.now(); caricaMese(''); }; });   // 30/12: niente codice sul PC
 }
 function vistaCodice(sbagliato) {
