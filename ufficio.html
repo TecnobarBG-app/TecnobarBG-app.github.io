@@ -63,7 +63,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .azioni { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
 .form { background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
 .form label { display: block; font-weight: 700; margin: 6px 0 4px; }
-input[type=text], input[type=password], input[type=date], textarea, select.campo { font: inherit; font-size: 19px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; width: 100%; background: #fff; }
+input[type=text], input[type=password], input[type=date], input[type=month], textarea, select.campo { font: inherit; font-size: 19px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; width: 100%; background: #fff; }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
 .euro { display: flex; align-items: center; gap: 8px; } .euro input { max-width: 180px; font-size: 24px; font-weight: 700; } .euro span { font-size: 24px; font-weight: 700; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 15px; }
@@ -791,7 +791,9 @@ async function copiaTesto(t) {
 /* ================= MAGAZZINO: MACCHINE IN SEDE (29/12) ================= */
 // Le macchine ritirate entrano da sole (dal rapportino di ritiro); escono da sole quando un rapportino le installa
 // presso un cliente; per le altre uscite (ritirata dalla torrefazione, spedita a un polo…) l'ufficio scrive dove va.
-let G = { dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false, usc: { modo: 'altro', q: '', cli: null, nuovo: false } };
+let G = { dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false, nuovaDove: 'sede', nv: {}, usc: { modo: 'altro', q: '', cli: null, nuovo: false } };
+// campi del modulo «Aggiungi una macchina» (si tengono quando si cambia sede/cliente o si sceglie il cliente)
+const magNvLeggi = () => { const g = id => $(id) ? $(id).value : undefined; const m = { tipo: g('nTipo'), marca: g('nMarca'), matr: g('nMatr'), data: g('nData'), torr: g('nTorr'), prov: g('nProv'), sede: g('nStato'), pos: g('nPos'), cosa: g('nCosa') }; Object.keys(m).forEach(k => { if (m[k] !== undefined) G.nv[k] = m[k]; }); };
 const G_COL = { 'In attesa di decisione': 'arancio', 'Da lavorare': 'blu', 'In lavorazione': 'blu', 'Pronta': 'verde', 'Nuova imballata': 'grigio', 'In standby': 'grigio' };
 const G_LUNGA = 60;   // giorni: oltre, la macchina è segnalata
 async function caricaMag() {
@@ -838,6 +840,18 @@ function magUscita(m) {
     <b style="font-size:17px">Esce dalla sede: dove va?</b>
     <div class="seg" style="margin:8px 0"><button class="${U.modo === 'cliente' ? 'on' : ''}" data-a="magUscModo" data-v="cliente">A un cliente</button><button class="${U.modo === 'altro' ? 'on' : ''}" data-a="magUscModo" data-v="altro">Altro (torrefazione, polo, rottamata…)</button></div>`;
   if (U.modo === 'cliente') {
+    h += magCliPicker();
+    h += `<label class="lbl" for="gUscita">Nota <span class="sub">(facoltativa, es. venduta, comodato, consegnata con il furgone)</span></label><input class="campo" type="text" id="gUscita">`;
+  } else h += `<input class="campo" type="text" id="gUscita" style="font-size:17px" placeholder="es. ritirata da Segafredo · spedita al polo di Milano · rottamata">`;
+  h += `<div class="azioni"><button class="btn warn" data-a="magEsce" data-id="${esc(m.id)}">Esce dalla sede</button></div>
+    <div class="sub">Se la installa un tecnico presso un cliente non serve: esce da sola con il rapportino.</div></div>`;
+  return h;
+}
+// scelta del cliente (archivio o nuovo), usata da «Esce dalla sede» e da «+ Aggiungi macchina → già presso un cliente»
+function magCliPicker() {
+  const U = G.usc, D2 = G.dati;
+  let h = '';
+  {
     if (U.cli) h += `<div class="riga" style="background:#fff;border:2px solid var(--accent);border-radius:10px;padding:10px 14px"><span><b>${esc(U.cli.n)}</b><div class="sub">${esc([U.cli.v, U.cli.l].filter(Boolean).join(', ') || 'località non indicata')}</div></span><button class="link" data-a="magUscCli" data-v="">Cambia</button></div>`;
     else if (U.nuovo) h += `<div class="g2">
         <div><label class="lbl" for="uNome">Nome del locale</label><input class="campo" type="text" id="uNome" value="${esc(U.q)}"></div>
@@ -846,11 +860,20 @@ function magUscita(m) {
       <p class="sub">Il cliente nuovo entra nell'archivio clienti, come quando lo crea un tecnico dal rapportino. <button class="link" data-a="magUscNuovo" data-v="0">Cerca tra quelli salvati</button></p>`;
     else h += `<input class="campo" type="text" id="uQ" value="${esc(U.q)}" placeholder="Cerca il cliente: nome o località…" autocomplete="off" style="font-size:17px">
       <div id="uSugg">${magSuggCli()}</div>`;
-    h += `<label class="lbl" for="gUscita">Nota <span class="sub">(facoltativa, es. venduta, comodato, consegnata con il furgone)</span></label><input class="campo" type="text" id="gUscita">`;
-  } else h += `<input class="campo" type="text" id="gUscita" style="font-size:17px" placeholder="es. ritirata da Segafredo · spedita al polo di Milano · rottamata">`;
-  h += `<div class="azioni"><button class="btn warn" data-a="magEsce" data-id="${esc(m.id)}">Esce dalla sede</button></div>
-    <div class="sub">Se la installa un tecnico presso un cliente non serve: esce da sola con il rapportino.</div></div>`;
+  }
   return h;
+}
+// dati del cliente scelto per il server, o null (con avviso) se manca qualcosa
+function magCliScelto() {
+  const U = G.usc;
+  if (U.cli) return { id: U.cli.id };
+  if (U.nuovo) {
+    const nome = $('uNome').value.trim(), loc = $('uLoc').value.trim();
+    if (!nome) { toast('Scrivi il nome del cliente', 'err'); $('uNome').focus(); return null; }
+    if (!loc) { toast('Scrivi la località', 'err'); $('uLoc').focus(); return null; }
+    return { nome, loc, via: $('uVia').value.trim() };
+  }
+  toast('Scegli il cliente (o «+ Cliente nuovo»)', 'err'); const q = $('uQ'); if (q) q.focus(); return null;
 }
 function magSuggCli() {
   const q = norm(G.usc.q).trim(), L = G.dati.clienti || [];
@@ -867,17 +890,21 @@ function magLista() {
 }
 function magNuovaForm() {
   const D2 = G.dati;
-  return `<div class="card blu mag"><h2 style="font-size:22px">Macchina arrivata in sede</h2>
-    <p class="sub">Per le macchine entrate senza un rapportino di ritiro (o per il primo censimento). Se la matricola è già nel registro, aggiorna quella.</p>
+  const N = G.nv, cli = G.nuovaDove === 'cliente', v = k => esc(N[k] || '');
+  return `<div class="card blu mag"><h2 style="font-size:22px">Aggiungi una macchina</h2>
+    <div class="seg" style="margin:4px 0 8px"><button class="${!cli ? 'on' : ''}" data-a="magNuovaDove" data-v="sede">È arrivata in sede</button><button class="${cli ? 'on' : ''}" data-a="magNuovaDove" data-v="cliente">È già presso un cliente</button></div>
+    <p class="sub">${cli ? 'Per registrare le macchine che sono già nei locali (censimento): finisce tra le macchine di quel cliente e i tecnici la trovano già nel rapportino.' : 'Per le macchine entrate senza un rapportino di ritiro (o per il primo censimento).'} Se la matricola è già nel registro, aggiorna quella.</p>
+    ${cli ? `<label class="lbl">Cliente</label>${magCliPicker()}` : ''}
     <div class="g2">
-      <div><label class="lbl" for="nTipo">Tipo</label><select class="campo" id="nTipo"><option value="">— scegli —</option>${D2.tipi.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-      <div><label class="lbl" for="nMarca">Marca e modello</label><input class="campo" type="text" id="nMarca"></div>
-      <div><label class="lbl" for="nMatr">Matricola</label><input class="campo" type="text" id="nMatr" autocapitalize="characters"></div>
-      <div><label class="lbl" for="nTorr">Torrefazione</label><select class="campo" id="nTorr"><option value="">—</option>${D2.torrefazioni.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-      <div><label class="lbl" for="nProv">Da dove arriva</label><input class="campo" type="text" id="nProv" placeholder="es. Bar Roma, consegnata da Segafredo"></div>
-      <div><label class="lbl" for="nStato">Stato</label><select class="campo" id="nStato">${D2.stati.map(s => `<option>${esc(s)}</option>`).join('')}</select></div>
-      <div><label class="lbl" for="nPos">Posizione</label><input class="campo" type="text" id="nPos"></div>
-      <div><label class="lbl" for="nCosa">Cosa farci</label><input class="campo" type="text" id="nCosa"></div>
+      <div><label class="lbl" for="nTipo">Tipo</label><select class="campo" id="nTipo"><option value="">— scegli —</option>${D2.tipi.map(t => `<option ${N.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="nMarca">Marca e modello</label><input class="campo" type="text" id="nMarca" value="${v('marca')}"></div>
+      <div><label class="lbl" for="nMatr">Matricola</label><input class="campo" type="text" id="nMatr" autocapitalize="characters" value="${v('matr')}"></div>
+      <div><label class="lbl" for="nData">Data targhetta <span class="sub">(facoltativa)</span></label><input class="campo" type="month" id="nData" value="${v('data')}"></div>
+      <div><label class="lbl" for="nTorr">Torrefazione</label><select class="campo" id="nTorr"><option value="">—</option>${D2.torrefazioni.map(t => `<option ${N.torr === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      ${cli ? '' : `<div><label class="lbl" for="nProv">Da dove arriva</label><input class="campo" type="text" id="nProv" value="${v('prov')}" placeholder="es. Bar Roma, consegnata da Segafredo"></div>
+      <div><label class="lbl" for="nStato">Stato</label><select class="campo" id="nStato">${D2.stati.map(s => `<option ${N.sede === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="nPos">Posizione</label><input class="campo" type="text" id="nPos" value="${v('pos')}"></div>
+      <div><label class="lbl" for="nCosa">Cosa farci</label><input class="campo" type="text" id="nCosa" value="${v('cosa')}"></div>`}
     </div>
     <div class="azioni"><button class="btn ok" data-a="magNuovaSalva">Aggiungi</button><button class="link" data-a="magNuova">Annulla</button></div></div>`;
 }
@@ -889,7 +916,7 @@ function vistaMag() {
   const conta = s => T.filter(m => m.sede === s).length;
   const torrs = [...new Set(T.map(m => m.torr).filter(Boolean))].sort();
   h += `<div class="riga" style="align-items:center;margin-bottom:10px"><p style="margin:0"><b style="font-size:22px">${T.length}</b> macchine in sede${T.filter(m => m.giorni > G_LUNGA).length ? ` · <b style="color:var(--rosso)">${T.filter(m => m.giorni > G_LUNGA).length} da più di ${G_LUNGA} giorni</b>` : ''}</p>
-    <span class="azioni" style="margin:0"><button class="btn sec piccolo" data-a="magCopia">Copia elenco</button><button class="btn piccolo" data-a="magNuova">+ Macchina arrivata</button></span></div>`;
+    <span class="azioni" style="margin:0"><button class="btn sec piccolo" data-a="magCopia">Copia elenco</button><button class="btn piccolo" data-a="magNuova">+ Aggiungi macchina</button></span></div>`;
   if (G.nuova) h += magNuovaForm();
   h += `<div class="seg" style="flex-wrap:wrap;margin-bottom:8px"><button class="${!G.stato ? 'on' : ''}" data-a="magFiltro" data-v="">Tutte (${T.length})</button>${G.dati.stati.filter(conta).map(s => `<button class="${G.stato === s ? 'on' : ''}" data-a="magFiltro" data-v="${esc(s)}">${esc(s)} (${conta(s)})</button>`).join('')}</div>
     <div class="filtri"><select id="gTorr" aria-label="Torrefazione"><option value="">Tutte le torrefazioni</option>${torrs.map(t => `<option ${G.torr === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -1263,12 +1290,14 @@ document.addEventListener('click', async ev => {
   if (a === 'poFatt') return poRun('uffPortaleFatturato', [b.dataset.v.split(','), true], R => { R.forEach(r => { const i = PO.dati.righe.findIndex(x => x.id === r.id); if (i >= 0) PO.dati.righe[i] = r; }); toast('Segnati fatturati', 'ok'); });
   if (a === 'poElimina') { if (!confirm('Eliminare questo intervento del portale?')) return; const id = PO.form.id; return poRun('uffPortaleElimina', [id], () => { PO.dati.righe = PO.dati.righe.filter(x => x.id !== id); PO.form = null; toast('Eliminato', 'ok'); }); }
   if (a === 'magCarica') { G.dati = null; return caricaMag(); }
-  if (a === 'magApri') { G.aperta = G.aperta === b.dataset.v ? null : b.dataset.v; G.usc = { modo: 'altro', q: '', cli: null, nuovo: false }; return render(); }
+  if (a === 'magApri') { G.nuova = false; G.aperta = G.aperta === b.dataset.v ? null : b.dataset.v; G.usc = { modo: 'altro', q: '', cli: null, nuovo: false }; return render(); }
   if (a === 'magUscModo') { G.usc.modo = b.dataset.v; render(); const q = $('uQ'); if (q) q.focus(); return; }
+  if ((a === 'magUscCli' || a === 'magUscNuovo') && G.nuova) magNvLeggi();
   if (a === 'magUscCli') { G.usc.cli = b.dataset.v ? (G.dati.clienti || []).find(c => c.id === b.dataset.v) || null : null; G.usc.nuovo = false; render(); const q = $('uQ'); if (q) q.focus(); return; }
   if (a === 'magUscNuovo') { G.usc.nuovo = b.dataset.v === '1'; G.usc.cli = null; render(); const f = $(G.usc.nuovo ? (G.usc.q ? 'uLoc' : 'uNome') : 'uQ'); if (f) f.focus(); return; }
   if (a === 'magFiltro') { G.stato = b.dataset.v; return render(); }
-  if (a === 'magNuova') { G.nuova = !G.nuova; return render(); }
+  if (a === 'magNuova') { G.nuova = !G.nuova; G.nv = {}; G.nuovaDove = 'sede'; G.aperta = null; G.usc = { modo: 'cliente', q: '', cli: null, nuovo: false }; return render(); }
+  if (a === 'magNuovaDove') { magNvLeggi(); G.nuovaDove = b.dataset.v; return render(); }
   if (a === 'magCopia') { const t = magTesto(); return t ? copiaTesto(t) : toast('Nessuna macchina da copiare', 'err'); }
   // il tasto dello stato salva anche quello che è già scritto nei campi (così non si perde)
   const magCampi = () => ({ mag: $('gMag').value, pos: $('gPos').value, torr: $('gTorrM').value, cosa: $('gCosa').value, cosaNote: $('gNote').value });
@@ -1276,24 +1305,23 @@ document.addEventListener('click', async ev => {
   if (a === 'magSalva') return magSalva(b.dataset.id, magCampi());
   if (a === 'magEsce') {
     const v = $('gUscita').value.trim(), U = G.usc;
-    if (U.modo === 'cliente') {
-      if (U.cli) return magSalva(b.dataset.id, { cliente: { id: U.cli.id }, uscita: v });
-      if (U.nuovo) {
-        const nome = $('uNome').value.trim(), loc = $('uLoc').value.trim();
-        if (!nome) { toast('Scrivi il nome del cliente', 'err'); return $('uNome').focus(); }
-        if (!loc) { toast('Scrivi la località', 'err'); return $('uLoc').focus(); }
-        return magSalva(b.dataset.id, { cliente: { nome, loc, via: $('uVia').value.trim() }, uscita: v });
-      }
-      toast('Scegli il cliente (o «+ Cliente nuovo»)', 'err'); const q = $('uQ'); if (q) q.focus(); return;
-    }
+    if (U.modo === 'cliente') { const cl = magCliScelto(); return cl ? magSalva(b.dataset.id, { cliente: cl, uscita: v }) : undefined; }
     if (!v) { toast('Scrivi dove va la macchina', 'err'); return $('gUscita').focus(); }
     return magSalva(b.dataset.id, { uscita: v });
   }
   if (a === 'magRientra') return magSalva(b.dataset.id, { rientra: true });
   if (a === 'magNuovaSalva') {
-    const d = { tipo: $('nTipo').value, marca: $('nMarca').value, matr: $('nMatr').value, torr: $('nTorr').value, provenienza: $('nProv').value, sede: $('nStato').value, pos: $('nPos').value, cosa: $('nCosa').value };
+    magNvLeggi();
+    const N = G.nv, d = { tipo: N.tipo, marca: N.marca, matr: N.matr, data: N.data, torr: N.torr };
+    if (G.nuovaDove === 'cliente') { const cl = magCliScelto(); if (!cl) return; d.cliente = cl; }
+    else Object.assign(d, { provenienza: N.prov, sede: N.sede, pos: N.pos, cosa: N.cosa });
     V.busy = true; $('busy').classList.add('on');
-    try { const m = await run('uffMagazzinoNuova', K, d); G.dati.inSede.push(m); G.nuova = false; G.aperta = m.id; toast('Macchina aggiunta', 'ok'); }
+    try {
+      const m = await run('uffMagazzinoNuova', K, d);
+      if (m.stato === 'In sede') { G.dati.inSede.push(m); G.aperta = m.id; toast('Macchina aggiunta in sede', 'ok'); }
+      else { toast(`Registrata nel locale «${m.cliente}»`, 'ok'); if (d.cliente && d.cliente.nome) G.dati = null; }
+      G.nuova = false;
+    }
     catch (e) { toast(errMsg(e), 'err'); }
     V.busy = false; $('busy').classList.remove('on'); return render();
   }
