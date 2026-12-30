@@ -729,11 +729,11 @@ setInterval(async () => {   // ogni 4 minuti, solo se la pagina è in vista: agg
   if (document.visibilityState !== 'visible' || !K || !D || V.vista === 'mag') return;
   try {
     const n = await run('uffMagNuove', K);
-    if (typeof n === 'number' && D && n !== D.magNuove) { D.magNuove = n; document.querySelectorAll('[data-a="vaiMag"]').forEach(b => { b.innerHTML = 'Macchine in sede' + magBadge(); }); }
+    if (typeof n === 'number' && D && n !== D.magNuove) { D.magNuove = n; document.querySelectorAll('[data-a="vaiMag"]').forEach(b => { b.innerHTML = 'Parco macchine' + magBadge(); }); }
   } catch (e) { }
 }, 240000);
-const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Macchine in sede' : on === 'portale' ? 'Portale Cimbali' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="ricarica esci" data-a="esci" data-chiedi="1" aria-label="Esci" title="Esci (al prossimo accesso chiede di nuovo il codice)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
-  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Macchine in sede${magBadge()}</button><button class="${on === 'portale' ? 'on' : ''}" data-a="vaiPortale">Portale Cimbali</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
+const schede = on => `<header><h1>${on === 'mese' ? 'Fine mese' : on === 'crusc' ? 'Cruscotto' : on === 'essse' ? 'Portale Essse' : on === 'mag' ? 'Parco macchine' : on === 'portale' ? 'Portale Cimbali' : 'Rapportini'}</h1><span class="chi">Ciao ${esc(D.chi)}${PC ? ' <button class="btn sec piccolo" data-a="esci">Cambia utente</button>' : ' <button class="ricarica esci" data-a="esci" data-chiedi="1" aria-label="Esci" title="Esci (al prossimo accesso chiede di nuovo il codice)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>'} <button class="ricarica" data-a="ricarica" aria-label="Aggiorna l'app" title="Aggiorna l'app">↻</button></span></header>
+  <div class="tabs"><button class="${on === 'mese' ? 'on' : ''}" data-a="vaiMese">Fine mese</button><button class="${on === 'cerca' ? 'on' : ''}" data-a="vaiCerca">Cerca rapportino</button>${D.permessi === 'fatture' ? '' : `<button class="${on === 'crusc' ? 'on' : ''}" data-a="vaiCrusc">Cruscotto</button>`}<button class="${on === 'mag' ? 'on' : ''}" data-a="vaiMag">Parco macchine${magBadge()}</button><button class="${on === 'portale' ? 'on' : ''}" data-a="vaiPortale">Portale Cimbali</button>${ESSSE_ATTIVO ? `<button class="${on === 'essse' ? 'on' : ''}" data-a="vaiEssse">Essse</button>` : ''}</div>`;
 
 /* ================= ESSSE: SCHEDE DA COPIARE SUL PORTALE (28/12, prima versione) ================= */
 // 28/12: SOSPESA. Essse sta rifacendo il portale: la scheda resta pronta nel codice ma non si vede.
@@ -791,7 +791,7 @@ async function copiaTesto(t) {
 /* ================= MAGAZZINO: MACCHINE IN SEDE (29/12) ================= */
 // Le macchine ritirate entrano da sole (dal rapportino di ritiro); escono da sole quando un rapportino le installa
 // presso un cliente; per le altre uscite (ritirata dalla torrefazione, spedita a un polo…) l'ufficio scrive dove va.
-let G = { dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false, nuovaDove: 'sede', nv: {}, usc: { modo: 'altro', q: '', cli: null, nuovo: false } };
+let G = { sub: 'sede', parco: null, parcoCarico: false, apertaP: null, storP: {}, testoP: '', tipoP: '', dati: null, carico: false, err: '', aperta: null, stato: '', torr: '', mag: '', testo: '', nuova: false, nuovaDove: 'sede', nv: {}, usc: { modo: 'altro', q: '', cli: null, nuovo: false } };
 // campi del modulo «Aggiungi una macchina» (si tengono quando si cambia sede/cliente o si sceglie il cliente)
 const magNvLeggi = () => { const g = id => $(id) ? $(id).value : undefined; const m = { tipo: g('nTipo'), marca: g('nMarca'), matr: g('nMatr'), data: g('nData'), torr: g('nTorr'), prov: g('nProv'), sede: g('nStato'), pos: g('nPos'), cosa: g('nCosa') }; Object.keys(m).forEach(k => { if (m[k] !== undefined) G.nv[k] = m[k]; }); };
 const G_COL = { 'In attesa di decisione': 'arancio', 'Da lavorare': 'blu', 'In lavorazione': 'blu', 'Pronta': 'verde', 'Nuova imballata': 'grigio', 'In standby': 'grigio' };
@@ -911,22 +911,66 @@ function magNuovaForm() {
 function vistaMag() {
   let h = schede('mag');
   if (G.err) return h + `<div class="card rosso"><p>${esc(G.err)}</p><button class="btn sec piccolo" data-a="magCarica">Riprova</button></div>`;
-  if (!G.dati) { if (!G.carico) setTimeout(caricaMag, 0); return h + `<div class="card"><p>Carico le macchine in sede…</p></div>`; }
-  const T = G.dati.inSede;
+  if (!G.dati) { if (!G.carico) setTimeout(caricaMag, 0); return h + `<div class="card"><p>Carico il parco macchine…</p></div>`; }
+  const T = G.dati.inSede, U = G.dati.uscite;
+  // 30/12: tre parti: In sede (magazzino) · Nei locali (macchine presso i clienti) · Uscite
+  h += `<div class="riga" style="align-items:center;margin-bottom:10px"><div class="seg" style="margin:0"><button class="${G.sub === 'sede' ? 'on' : ''}" data-a="magSub" data-v="sede">In sede (${T.length})</button><button class="${G.sub === 'locali' ? 'on' : ''}" data-a="magSub" data-v="locali">Nei locali${G.parco ? ` (${G.parco.length})` : ''}</button><button class="${G.sub === 'uscite' ? 'on' : ''}" data-a="magSub" data-v="uscite">Uscite (${U.length})</button></div>
+    <span class="azioni" style="margin:0">${G.sub === 'sede' ? '<button class="btn sec piccolo" data-a="magCopia">Copia elenco</button>' : ''}<button class="btn piccolo" data-a="magNuova">+ Aggiungi macchina</button></span></div>`;
+  if (G.nuova) h += magNuovaForm();
+  if (G.sub === 'locali') return h + vistaLocali();
+  if (G.sub === 'uscite') {
+    h += `<p class="sub">Macchine uscite dalla sede negli ultimi 30 giorni (installate, consegnate, ritirate dalla torrefazione…).</p>`;
+    h += U.length ? U.map(m => `<div class="card grigio"><div class="riga"><span><b>${esc(nomeMacc(m))}</b> · matr. ${esc(m.matr)}<div class="sub">${esc(m.uscIl)} · ${esc(m.uscVerso)}${m.torr ? ' · ' + esc(m.torr) : ''}</div></span>
+      ${m.stato === 'Uscita' ? `<button class="link" data-a="magRientra" data-id="${esc(m.id)}">Rimetti in sede</button>` : ''}</div></div>`).join('') : '<div class="card"><p>Nessuna uscita negli ultimi 30 giorni.</p></div>';
+    return h;
+  }
   const conta = s => T.filter(m => m.sede === s).length;
   const torrs = [...new Set(T.map(m => m.torr).filter(Boolean))].sort();
-  h += `<div class="riga" style="align-items:center;margin-bottom:10px"><p style="margin:0"><b style="font-size:22px">${T.length}</b> macchine in sede${T.filter(m => m.giorni > G_LUNGA).length ? ` · <b style="color:var(--rosso)">${T.filter(m => m.giorni > G_LUNGA).length} da più di ${G_LUNGA} giorni</b>` : ''}</p>
-    <span class="azioni" style="margin:0"><button class="btn sec piccolo" data-a="magCopia">Copia elenco</button><button class="btn piccolo" data-a="magNuova">+ Aggiungi macchina</button></span></div>`;
-  if (G.nuova) h += magNuovaForm();
+  h += `<p style="margin:0 0 8px"><b style="font-size:22px">${T.length}</b> macchine in sede${T.filter(m => m.giorni > G_LUNGA).length ? ` · <b style="color:var(--rosso)">${T.filter(m => m.giorni > G_LUNGA).length} da più di ${G_LUNGA} giorni</b>` : ''}</p>`;
   h += `<div class="seg" style="flex-wrap:wrap;margin-bottom:8px"><button class="${!G.stato ? 'on' : ''}" data-a="magFiltro" data-v="">Tutte (${T.length})</button>${G.dati.stati.filter(conta).map(s => `<button class="${G.stato === s ? 'on' : ''}" data-a="magFiltro" data-v="${esc(s)}">${esc(s)} (${conta(s)})</button>`).join('')}</div>
     <div class="filtri"><select id="gTorr" aria-label="Torrefazione"><option value="">Tutte le torrefazioni</option>${torrs.map(t => `<option ${G.torr === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
     <select id="gDove" aria-label="Dove"><option value="">Sede e fuori sede</option>${['Sede', 'Fuori sede'].map(x => `<option ${G.mag === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
     <input type="text" id="gTesto" value="${esc(G.testo)}" placeholder="Cerca matricola, modello, cliente…" autocomplete="off" style="flex:1;min-width:200px"></div>
     <div id="magLista">${magLista()}</div>`;
-  const U = G.dati.uscite;
-  if (U.length) h += `<h3 class="ess-t" style="margin-top:22px">Uscite negli ultimi 30 giorni</h3>` + U.map(m => `<div class="card grigio"><div class="riga"><span><b>${esc(nomeMacc(m))}</b> · matr. ${esc(m.matr)}<div class="sub">${esc(m.uscIl)} · ${esc(m.uscVerso)}${m.torr ? ' · ' + esc(m.torr) : ''}</div></span>
-    ${m.stato === 'Uscita' ? `<button class="link" data-a="magRientra" data-id="${esc(m.id)}">Rimetti in sede</button>` : ''}</div></div>`).join('');
   h += `<p class="piede">Le macchine ritirate entrano da sole dal rapportino di ritiro e escono da sole quando un rapportino le installa presso un cliente. <button class="link" data-a="magCarica">Aggiorna</button></p>`;
+  return h;
+}
+// 30/12: «Nei locali»: tutte le macchine presso i clienti, con ricerca e storico
+async function caricaParco() {
+  G.parcoCarico = true; render();
+  try { G.parco = (await run('uffParco', K)).locali; } catch (e) { toast(errMsg(e), 'err'); G.parco = null; G.sub = 'sede'; }
+  G.parcoCarico = false; render();
+}
+function vistaLocali() {
+  if (!G.parco) { if (!G.parcoCarico) setTimeout(caricaParco, 0); return `<div class="card"><p>Carico le macchine dei locali…</p></div>`; }
+  const tipi = [...new Set(G.parco.map(m => m.tipo).filter(Boolean))].sort();
+  return `<p class="sub">Tutte le macchine che risultano presso i clienti: dai rapportini dei tecnici e dal censimento dell'ufficio.</p>
+    <div class="filtri"><select id="gTipoP" aria-label="Tipo"><option value="">Tutti i tipi</option>${tipi.map(t => `<option ${G.tipoP === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <input type="text" id="gTestoP" value="${esc(G.testoP)}" placeholder="Cerca cliente, località, matricola, modello, torrefazione…" autocomplete="off" style="flex:1;min-width:240px"></div>
+    <div id="parcoLista">${parcoLista()}</div>
+    <p class="piede"><button class="link" data-a="parcoCarica">Aggiorna</button></p>`;
+}
+function parcoLista() {
+  const t = norm(G.testoP).trim(), parole = t.split(/\s+/).filter(Boolean);
+  const L = G.parco.filter(m => (!G.tipoP || m.tipo === G.tipoP) && (!parole.length || parole.every(p => norm([m.cliente, m.loc, m.matr, m.tipo, m.marca, m.torr].join(' ')).includes(p))));
+  if (!L.length) return `<div class="card"><p>${G.parco.length ? 'Nessuna macchina con questa ricerca.' : 'Nessuna macchina registrata nei locali.'}</p></div>`;
+  const max = 60, vis = L.slice(0, max);
+  let h = `<p class="sub">${L.length} ${L.length === 1 ? 'macchina' : 'macchine'}${L.length > max ? ` · ne mostro ${max}: scrivi per restringere` : ''}</p>`;
+  let ultimo = null;
+  vis.forEach(m => {
+    const cl = m.cliente || 'Senza locale';
+    if (cl !== ultimo) { h += `<h3 class="ess-t" style="margin-top:14px">${esc(cl)}${m.loc ? ` <span class="sub" style="font-weight:400;text-transform:none">· ${esc(m.loc)}</span>` : ''}</h3>`; ultimo = cl; }
+    const ap = G.apertaP === m.id, st = G.storP[m.id];
+    h += `<div class="card" style="padding:0;border-left-color:var(--accent)"><button class="ess-h" data-a="parcoApri" data-v="${esc(m.id)}"><span style="text-align:left"><b>${esc(nomeMacc(m))}</b> · matr. <b>${esc(m.matr || '—')}</b>
+      <div class="sub">${esc([m.torr, m.data ? 'targhetta ' + m.data : '', m.nInt ? m.nInt + (m.nInt === 1 ? ' intervento' : ' interventi') : '', m.ultimo ? 'ultimo ' + m.ultimo : ''].filter(Boolean).join(' · '))}</div></span></button>`;
+    if (ap) {
+      h += `<div style="padding:4px 16px 16px">${m.foto ? `<a class="link" href="${esc(m.foto)}" target="_blank" rel="noopener">Foto targhetta</a> · ` : ''}<span class="sub">registrata il ${esc(m.il || '?')}${m.daChi ? ' da ' + esc(m.daChi) : ''}</span>
+        <h3 class="ess-t">Storico</h3>${!st ? '<p class="sub">Carico lo storico…</p>' : st.length ? st.map(s => `<div class="sub" style="margin:4px 0"><b>${esc(s.data)}</b> · ${esc(s.mov || s.tipoInt || 'Lavoro')} · ${esc(s.chi)}${s.n ? ' · N. ' + esc(s.n) : ''}${s.cliente ? ' · ' + esc(s.cliente) : ''}${s.pezzo ? ' · ' + esc(s.pezzo) : ''}${s.lavoro ? `<br>${esc(s.lavoro)}` : ''}</div>`).join('') : '<p class="sub">Nessun movimento registrato.</p>'}
+        ${m.note ? `<p class="sub" style="margin-top:8px">Note: ${esc(m.note)}</p>` : ''}
+        <div class="azioni"><button class="btn sec piccolo" data-a="parcoInSede" data-id="${esc(m.id)}">È rientrata in sede</button><span class="sub">se è tornata da noi senza un rapportino di ritiro</span></div></div>`;
+    }
+    h += '</div>';
+  });
   return h;
 }
 // testo per WhatsApp / mail all'area manager (rispetta i filtri)
@@ -944,7 +988,8 @@ async function magSalva(id, campi) {
     if (m.stato === 'In sede') { if (i >= 0) L[i] = m; else { L.push(m); G.dati.uscite = G.dati.uscite.filter(x => x.id !== id); } }
     else { if (i >= 0) L.splice(i, 1); G.dati.uscite = [m].concat(G.dati.uscite.filter(x => x.id !== id)); G.aperta = null; }
     if (campi.cliente && G.dati.clienti && campi.cliente.nome) G.dati = null;   // cliente nuovo: ricarico l'archivio
-    toast(campi.cliente ? 'Consegnata al cliente' : campi.uscita != null ? 'Uscita registrata' : campi.rientra ? 'Rimessa in sede' : 'Salvato', 'ok');
+    if (campi.cliente || campi.uscita != null || campi.inSede) { G.parco = null; G.storP = {}; }   // il parco dei locali cambia: lo ricarico quando serve
+    toast(campi.inSede ? 'Rientrata in sede' : campi.cliente ? 'Consegnata al cliente' : campi.uscita != null ? 'Uscita registrata' : campi.rientra ? 'Rimessa in sede' : 'Salvato', 'ok');
   } catch (e) { toast(errMsg(e), 'err'); }
   V.busy = false; $('busy').classList.remove('on'); render();
 }
@@ -1272,7 +1317,7 @@ document.addEventListener('click', async ev => {
   if (a === 'tuttiMesi') { if ($('cMese')) $('cMese').value = ''; C.q.mese = ''; return cerca(); }
   if (a === 'ricarica') { document.body.style.opacity = '.5'; try { location.reload(); } catch (e) { location.href = location.href; } return; }
   if (a === 'vaiEssse') { V.vista = 'essse'; return render(); }
-  if (a === 'vaiMag') { V.vista = 'mag'; if (D && D.magNuove > 0) { D.magNuove = 0; G.dati = null; } return render(); }   // ci sono nuove: ricarico l'elenco (e il registro le segna viste)
+  if (a === 'vaiMag') { V.vista = 'mag'; if (D && D.magNuove > 0) { D.magNuove = 0; G.dati = null; G.sub = 'sede'; } return render(); }   // ci sono nuove: ricarico l'elenco (e il registro le segna viste)
   if (a === 'vaiPortale') { V.vista = 'portale'; return render(); }
   if (a === 'poCarica') { PO.dati = null; return caricaPortale(); }
   if (a === 'poMese') { PO.mese = spostaMese(PO.mese, Number(b.dataset.d)); return render(); }
@@ -1290,13 +1335,26 @@ document.addEventListener('click', async ev => {
   if (a === 'poFatt') return poRun('uffPortaleFatturato', [b.dataset.v.split(','), true], R => { R.forEach(r => { const i = PO.dati.righe.findIndex(x => x.id === r.id); if (i >= 0) PO.dati.righe[i] = r; }); toast('Segnati fatturati', 'ok'); });
   if (a === 'poElimina') { if (!confirm('Eliminare questo intervento del portale?')) return; const id = PO.form.id; return poRun('uffPortaleElimina', [id], () => { PO.dati.righe = PO.dati.righe.filter(x => x.id !== id); PO.form = null; toast('Eliminato', 'ok'); }); }
   if (a === 'magCarica') { G.dati = null; return caricaMag(); }
+  if (a === 'magSub') { G.sub = b.dataset.v; G.nuova = false; return render(); }
+  if (a === 'parcoCarica') { G.parco = null; G.storP = {}; return render(); }
+  if (a === 'parcoApri') {
+    const id = b.dataset.v; G.apertaP = G.apertaP === id ? null : id; render();
+    if (G.apertaP && !G.storP[id]) { try { G.storP[id] = await run('uffStoricoMacchina', K, id); } catch (e) { G.storP[id] = []; toast(errMsg(e), 'err'); } if (G.apertaP === id) $('parcoLista').innerHTML = parcoLista(); }
+    return;
+  }
+  if (a === 'parcoInSede') {
+    if (!confirm('Segno questa macchina come rientrata in sede (in attesa di decisione)?')) return;
+    const id = b.dataset.id; await magSalva(id, { inSede: true });
+    if (G.dati && G.dati.inSede.some(x => x.id === id)) { G.parco = (G.parco || []).filter(x => x.id !== id); G.apertaP = null; G.sub = 'sede'; G.aperta = id; render(); }
+    return;
+  }
   if (a === 'magApri') { G.nuova = false; G.aperta = G.aperta === b.dataset.v ? null : b.dataset.v; G.usc = { modo: 'altro', q: '', cli: null, nuovo: false }; return render(); }
   if (a === 'magUscModo') { G.usc.modo = b.dataset.v; render(); const q = $('uQ'); if (q) q.focus(); return; }
   if ((a === 'magUscCli' || a === 'magUscNuovo') && G.nuova) magNvLeggi();
   if (a === 'magUscCli') { G.usc.cli = b.dataset.v ? (G.dati.clienti || []).find(c => c.id === b.dataset.v) || null : null; G.usc.nuovo = false; render(); const q = $('uQ'); if (q) q.focus(); return; }
   if (a === 'magUscNuovo') { G.usc.nuovo = b.dataset.v === '1'; G.usc.cli = null; render(); const f = $(G.usc.nuovo ? (G.usc.q ? 'uLoc' : 'uNome') : 'uQ'); if (f) f.focus(); return; }
   if (a === 'magFiltro') { G.stato = b.dataset.v; return render(); }
-  if (a === 'magNuova') { G.nuova = !G.nuova; G.nv = {}; G.nuovaDove = 'sede'; G.aperta = null; G.usc = { modo: 'cliente', q: '', cli: null, nuovo: false }; return render(); }
+  if (a === 'magNuova') { G.nuova = !G.nuova; G.nv = {}; G.nuovaDove = G.sub === 'locali' ? 'cliente' : 'sede'; G.aperta = null; G.usc = { modo: 'cliente', q: '', cli: null, nuovo: false }; return render(); }
   if (a === 'magNuovaDove') { magNvLeggi(); G.nuovaDove = b.dataset.v; return render(); }
   if (a === 'magCopia') { const t = magTesto(); return t ? copiaTesto(t) : toast('Nessuna macchina da copiare', 'err'); }
   // il tasto dello stato salva anche quello che è già scritto nei campi (così non si perde)
@@ -1319,7 +1377,7 @@ document.addEventListener('click', async ev => {
     try {
       const m = await run('uffMagazzinoNuova', K, d);
       if (m.stato === 'In sede') { G.dati.inSede.push(m); G.aperta = m.id; toast('Macchina aggiunta in sede', 'ok'); }
-      else { toast(`Registrata nel locale «${m.cliente}»`, 'ok'); if (d.cliente && d.cliente.nome) G.dati = null; }
+      else { toast(`Registrata nel locale «${m.cliente}»`, 'ok'); G.parco = null; G.storP = {}; if (d.cliente && d.cliente.nome) G.dati = null; }
       G.nuova = false;
     }
     catch (e) { toast(errMsg(e), 'err'); }
@@ -1628,8 +1686,8 @@ document.addEventListener('click', async ev => {
     return fatto(await salva('uffSalvaIncasso', [g.occ[0].n, v], 'Importo salvato'));
   }
 });
-document.addEventListener('change', ev => { if (ev.target.id === 'pCli' && PO.dati && $('pLoc') && !$('pLoc').value.trim()) { const c = PO.dati.clienti.find(x => x.n === ev.target.value.trim()); if (c) $('pLoc').value = c.l || ''; } if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
-document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); if (ev.target.id === 'uQ' && G.dati) { G.usc.q = ev.target.value; $('uSugg').innerHTML = magSuggCli(); } if (ev.target.id === 'gTesto' && G.dati) { G.testo = ev.target.value; $('magLista').innerHTML = magLista(); } });
+document.addEventListener('change', ev => { if (ev.target.id === 'pCli' && PO.dati && $('pLoc') && !$('pLoc').value.trim()) { const c = PO.dati.clienti.find(x => x.n === ev.target.value.trim()); if (c) $('pLoc').value = c.l || ''; } if (ev.target.id === 'mPF' && $('mPFBox')) { $('mPFBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mPFeuro').focus(); } if (ev.target.id === 'mNoChiam' && $('mNoChiamBox')) { $('mNoChiamBox').style.display = ev.target.checked ? 'block' : 'none'; if (ev.target.checked) $('mNoChiamMotivo').focus(); } if (ev.target.id === 'selMese') caricaMese(ev.target.value); if (ev.target.id === 'gTipoP') { G.tipoP = ev.target.value; return render(); } if (ev.target.id === 'gTorr' || ev.target.id === 'gDove') { if (ev.target.id === 'gTorr') G.torr = ev.target.value; else G.mag = ev.target.value; return render(); } if (['cMese', 'cTorr', 'cTec', 'cAnno'].indexOf(ev.target.id) >= 0 && V.vista === 'cerca') cerca(); });
+document.addEventListener('input', ev => { if (ev.target.id === 'inLoc') $('boxTariffa').innerHTML = tariffaNuova(ev.target.value); if (ev.target.id === 'uQ' && G.dati) { G.usc.q = ev.target.value; $('uSugg').innerHTML = magSuggCli(); } if (ev.target.id === 'gTestoP' && G.parco) { G.testoP = ev.target.value; $('parcoLista').innerHTML = parcoLista(); } if (ev.target.id === 'gTesto' && G.dati) { G.testo = ev.target.value; $('magLista').innerHTML = magLista(); } });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.matches('input')) return;
   if (ev.target.id === 'cTesto') { ev.preventDefault(); cerca(); return; }
